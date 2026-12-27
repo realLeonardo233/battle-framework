@@ -13,6 +13,7 @@ import { applyOutcome, rewardDetail, rewardLabel } from './rewards';
 import { createRegistry } from './registry';
 import type {
   Action,
+  ApplyOptions,
   BattleOutcome,
   BattleSetup,
   BattleState,
@@ -28,7 +29,8 @@ export interface Engine {
   legalActions(state: BattleState): Action[];
   isLegal(state: BattleState, action: Action): boolean;
   /** Pure: returns a new state, never mutates the one passed in. Throws IllegalActionError. */
-  apply(state: BattleState, action: Action): StepResult;
+  /** Pure: returns a new state. Pass `{ frames: true }` to also get a board snapshot per event (for step-by-step playback). */
+  apply(state: BattleState, action: Action, opts?: ApplyOptions): StepResult;
   /** Null until the battle (including reward selection) is finished. */
   outcome(state: BattleState): BattleOutcome | null;
   /** Fold the outcome back into the run's loadout: HP, equipment wear, chosen reward. */
@@ -46,7 +48,7 @@ export function createEngine(...packs: ContentPack[]): Engine {
     start: (setup) => createBattle(reg, setup),
     legalActions: (s) => legalActions(reg, s),
     isLegal: (s, a) => isLegal(reg, s, a),
-    apply: (s, a) => applyAction(reg, s, a),
+    apply: (s, a, o) => applyAction(reg, s, a, o),
     outcome: (s) => getOutcome(s),
     applyOutcome: (l, o) => applyOutcome(reg, l, o),
     validateLoadout: (l, rules) => validateLoadout(reg, l, { ...defaultRulesRef(), ...rules }),

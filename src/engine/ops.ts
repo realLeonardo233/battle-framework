@@ -115,6 +115,7 @@ export function makeEffectCtx(
     reg: c.reg,
     state: c.state,
     events: c.events,
+    frames: c.frames,
     source: p.source,
     target: p.target,
     origin: p.origin ?? { kind: 'system' },
@@ -201,6 +202,7 @@ function fireTriggers(c: Ctx, e: GameEvent): void {
 /** Record an event and fire any triggers listening for it. */
 export function emit(c: Ctx, e: GameEvent): void {
   c.events.push(e);
+  c.frames?.push({ event: e, state: structuredClone(c.state) });
   fireTriggers(c, e);
 }
 

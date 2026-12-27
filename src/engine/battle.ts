@@ -46,6 +46,7 @@ import {
   defaultRules,
   type AbilityDef,
   type Action,
+  type ApplyOptions,
   type BattleOutcome,
   type BattleSetup,
   type BattleState,
@@ -315,15 +316,15 @@ export function isLegal(reg: Registry, s: BattleState, a: Action): boolean {
   return legalActions(reg, s).some((x) => actionKey(x) === key);
 }
 
-export function applyAction(reg: Registry, state: BattleState, action: Action): StepResult {
+export function applyAction(reg: Registry, state: BattleState, action: Action, opts: ApplyOptions = {}): StepResult {
   if (state.phase === 'done') throw new IllegalActionError('The battle is over.');
   if (!isLegal(reg, state, action)) {
     throw new IllegalActionError(`Illegal action ${JSON.stringify(action)} while waiting for '${state.pending?.kind}'.`);
   }
-  const c: Ctx = { reg, state: structuredClone(state), events: [] };
+  const c: Ctx = { reg, state: structuredClone(state), events: [], ...(opts.frames ? { frames: [] } : {}) };
   perform(c, action);
   settle(c);
-  return { state: c.state, events: c.events };
+  return { state: c.state, events: c.events, ...(c.frames ? { frames: c.frames } : {}) };
 }
 
 function perform(c: Ctx, a: Action): void {

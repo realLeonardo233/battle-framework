@@ -11,6 +11,8 @@ npm run typecheck
 npm run play -- --encounter goblin        # interactive terminal battle
 npm run auto -- --encounter boss --seed 3 # a bot plays it
 npm run play -- --list                    # encounters
+npm run dev                               # browser UI at http://localhost:5173
+npm run build                             # static build of the UI into dist/
 ```
 Flags: `--seed <n>`, `--encounter <name>`, `--auto` / `--random` (bot), `--reactions` (turns on the defend reaction window and adds Parry cards), `--quiet`.
 
@@ -143,6 +145,22 @@ A kind can opt in to a follow-up screen with `expand(opt, reg, loadout)`, to sho
 
 Every `apply` returns `events` in the order things happened: `cardMoved`, `damage` (with `amount`, `blocked`, `hpLost`), `statusChanged`, `intentSet`, `attackDeclared`, `defenseCommitted`, `equipmentWorn`, `entityDied`, `rewardOffered`, `battleEnd`, and so on (full list: `EVENT_TYPES` in `types.ts`, kept in sync with the type at compile time). Animate from events, then render `state` as the ground truth. `formatEvent(event, state, reg)` turns an event into log text. Descriptions come from `describeCard`, `describeEquipment`, `describeIntent`.
 
+**Frames, for step-by-step playback.** `engine.apply(state, action, { frames: true })` also returns `frames: { event, state }[]`, one full board snapshot per event, so a UI can replay a long resolution (an enemy turn) one beat at a time instead of jumping to the end. It is opt-in because it clones the state per event. `src/ui/model.ts` has `planPlayback(frames)` that turns frames into timed steps.
+
+## The browser UI (`src/ui`)
+
+Vite + React, importing the engine and content directly (no server). The UI never decides what is legal: it calls `engine.legalActions(state)` and maps each action onto something clickable (`model.ts` has the small helpers: `playsFor`, `canPitch`, `previewDefense`, ...). Pure logic is in `model.ts` and is unit tested; components are thin.
+
+```
+App.tsx      menu <-> battle, carries the Loadout between fights (saved in localStorage)
+Menu.tsx     pick an encounter, seed, deck and gear overview
+Battle.tsx   board, prompt bar per decision kind, hand, arsenal, equipment, piles, log, result
+Rewards.tsx  reward and retune screens (uses engine.rewardDetail)
+useBattle.ts owns the real state and replays frames with floating numbers
+parts.tsx    CardView, EquipmentView, HpBar, StatusChips
+```
+Keys: `E` end turn, `Enter` confirm defense, `Esc` cancel, `Space` skip the replay. New cards, enemies and gear need no UI work: they are drawn from their definitions.
+
 ## Between battles: the Loadout boundary
 
 A battle takes a `Loadout` (`hp`, `maxHp`, `handSize`, `deck: string[]`, `equipment[]`) and returns a `BattleOutcome`. `engine.applyOutcome(loadout, outcome)` returns a **new** loadout with HP, equipment wear and the chosen reward folded in, and never edits the old one. Map, shops and events (your run layer) only ever touch the `Loadout`; the battle code does not need to know they exist.
@@ -165,6 +183,7 @@ src/engine/   types.ts (all the types, read this first), battle.ts (phases, lega
 src/content/  your game: cards, enemies, equipment, statuses, rewards, hero, encounters
 src/ai/       randomBot, greedyBot (also used by the fuzz tests)
 src/cli/      the terminal client
+src/ui/       the browser client (see above)
 test/         helpers.ts has a tiny content pack with known numbers; use it for exact assertions
 ```
 

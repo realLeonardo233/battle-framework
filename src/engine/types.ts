@@ -368,6 +368,8 @@ export interface Ctx {
   reg: Registry;
   state: BattleState; // mutable working copy
   events: GameEvent[];
+  /** When set, `emit` records a snapshot of the state with every event. */
+  frames?: Frame[];
 }
 
 export interface EffectCtx extends Ctx {
@@ -645,9 +647,26 @@ export type Action =
   | { type: 'pickReward'; index: number }
   | { type: 'skipReward' };
 
+/** The world right after one event happened. Only produced when asked for (see ApplyOptions). */
+export interface Frame {
+  event: GameEvent;
+  state: BattleState;
+}
+
+export interface ApplyOptions {
+  /**
+   * Also return one snapshot per event, so a UI can replay a multi-step result (an enemy turn)
+   * one event at a time with the board as it was at that moment. Costs a state clone per event.
+   * Frames are for display only: mid-resolution states may show a stale `pending`.
+   */
+  frames?: boolean;
+}
+
 export interface StepResult {
   state: BattleState;
   events: GameEvent[];
+  /** Present only with `{ frames: true }`; frames[i] belongs to events[i]. */
+  frames?: Frame[];
 }
 
 export class IllegalActionError extends Error {
