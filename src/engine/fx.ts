@@ -58,4 +58,6 @@ export const cond = {
   /** At least n cards (or attacks) played this turn, INCLUDING the one resolving. */
   playedThisTurn: (n: number, of: 'cards' | 'attacks' = 'cards'): ConditionSpec => ({ type: 'playedThisTurn', n, of }),
   handEmpty: (): ConditionSpec => ({ type: 'handEmpty' }),
+  /** Never true. As a card's `playable`: the card can only be pitched or used to defend. */
+  never: (): ConditionSpec => ({ type: 'never' }),
 };

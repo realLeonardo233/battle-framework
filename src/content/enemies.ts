@@ -17,9 +17,9 @@ export const enemies: EnemyDef[] = [
   {
     id: 'goblin_raider', name: 'Goblin Raider', maxHp: 22,
     intents: [
-      { id: 'stab', name: 'Stab', actions: [fx.attack(7)] },
+      { id: 'stab', name: 'Stab', actions: [fx.attack(8)] },
       { id: 'jeer', name: 'Jeer', actions: [fx.status('weak', 1), fx.block(3)] },
-      { id: 'smash', name: 'Smash', actions: [fx.attack(12)] },
+      { id: 'smash', name: 'Smash', actions: [fx.attack(13)] },
     ],
     pattern: { type: 'weighted', weights: { stab: 5, jeer: 2, smash: 3 }, maxRepeat: 2 },
   },
@@ -27,7 +27,7 @@ export const enemies: EnemyDef[] = [
     id: 'bone_archer', name: 'Bone Archer', maxHp: 18,
     intents: [
       { id: 'volley', name: 'Volley', actions: [fx.attack(4, { hits: 2 })] },
-      { id: 'dart', name: 'Poison Dart', actions: [fx.attack(4), fx.status('poison', 2)] },
+      { id: 'dart', name: 'Poison Dart', actions: [fx.attack(5), fx.status('poison', 2)] },
     ],
     pattern: { type: 'cycle', order: ['volley', 'dart'] },
   },
@@ -35,7 +35,7 @@ export const enemies: EnemyDef[] = [
     id: 'cave_brute', name: 'Cave Brute', maxHp: 40,
     intents: [
       { id: 'roar', name: 'Roar', actions: [fx.status('might', 2)] },
-      { id: 'club', name: 'Crushing Club', actions: [fx.attack(12, { maxCardDefenders: 1 })] },
+      { id: 'club', name: 'Crushing Club', actions: [fx.attack(14, { maxCardDefenders: 1 })] },
       { id: 'guard', name: 'Brace', actions: [fx.block(8)] },
     ],
     pattern: { type: 'cycle', order: ['roar', 'club', 'club', 'guard'] },
@@ -43,7 +43,7 @@ export const enemies: EnemyDef[] = [
   {
     id: 'warden', name: 'The Warden', maxHp: 48,
     intents: [
-      { id: 'slam', name: 'Slam', actions: [fx.attack(12)] },
+      { id: 'slam', name: 'Slam', actions: [fx.attack(13)] },
       { id: 'flurry', name: 'Flurry', actions: [fx.attack(4, { hits: 3 })] },
       { id: 'bulwark', name: 'Bulwark', actions: [fx.block(12), fx.status('might', 1)] },
       { id: 'rage', name: 'Rage', actions: [fx.status('might', 2), fx.attack(8)] },

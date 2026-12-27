@@ -70,7 +70,7 @@ function printBoard(engine: Engine, s: BattleState): void {
   const p = s.player;
   const line = '-'.repeat(72);
   console.log(`\n${line}`);
-  console.log(`Turn ${s.turn}   You: HP ${p.hp}/${p.maxHp}  Block ${p.block}  AP ${p.ap}  Resources ${p.resources}${statusText(engine, p.statuses)}`);
+  console.log(`Turn ${s.turn}   You: HP ${p.hp}/${p.maxHp}${p.block > 0 ? `  Block ${p.block}` : ''}  AP ${p.ap}  Resources ${p.resources}${statusText(engine, p.statuses)}`);
   console.log('Equipment:');
   for (const q of p.equipment) {
     const d = reg.equipment.get(q.defId)!;

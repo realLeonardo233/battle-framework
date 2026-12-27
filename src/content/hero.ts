@@ -11,7 +11,7 @@ export function starterLoadout(): Loadout {
       'strike_1', 'strike_2', 'strike_2', 'strike_3', 'strike_3',
       'jab_1', 'jab_2', 'jab_3',
       'heavy_1', 'heavy_2', 'heavy_3',
-      'brace_2', 'brace_3',
+      'guard_2', 'guard_3',
       'second_wind_2', 'second_wind_3',
       'expose_2',
       'sweep_3',

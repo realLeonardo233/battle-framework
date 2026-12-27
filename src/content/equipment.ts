@@ -27,14 +27,7 @@ export const equipment: EquipmentDef[] = [
 
   // Chest
   { id: 'chain_vest', name: 'Chain Vest', rarity: 'starter', slots: ['chest'], defense: 2 },
-  {
-    id: 'plate_cuirass', name: 'Plate Cuirass', rarity: 'rare', slots: ['chest'], defense: 3,
-    triggers: [{
-      on: 'turnStart', match: { side: 'player' },
-      effects: [fx.block(2, 'self')],
-      text: 'At the start of your turn, gain 2 block.',
-    }],
-  },
+  { id: 'plate_cuirass', name: 'Plate Cuirass', rarity: 'rare', slots: ['chest'], defense: 3, wear: 'none' },
 
   // Arms
   { id: 'padded_gloves', name: 'Padded Gloves', rarity: 'common', slots: ['arms'], defense: 1 },

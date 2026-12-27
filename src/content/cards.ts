@@ -19,10 +19,13 @@ export const cards: CardDef[] = [
     keywords: ['goAgain'], values: [4, 3, 2], defense: 2,
     effects: (n) => [fx.damage(n)],
   }),
+  // Pure defenders: cannot be played, only pitched (for resources) or used to defend.
+  // Lower pitch = better defender but less resource when pitched.
   ...pitchVariants({
-    id: 'brace', name: 'Brace', type: 'action', cost: 1, rarity: 'starter',
-    keywords: ['goAgain'], values: [8, 7, 6], defense: 2,
-    effects: (n) => [fx.block(n)],
+    id: 'guard', name: 'Guard', type: 'action', cost: 0, rarity: 'starter',
+    playable: cond.never(), text: 'Cannot be played. Pitch it or defend with it.',
+    values: [0, 0, 0], defense: [5, 4, 3],
+    effects: () => [],
   }),
 
   // ---- Common ------------------------------------------------------------
@@ -65,9 +68,10 @@ export const cards: CardDef[] = [
     effects: (n) => [fx.status('might', n)],
   }),
   ...pitchVariants({
-    id: 'iron_skin', name: 'Iron Skin', type: 'action', cost: 1, rarity: 'uncommon',
-    values: [11, 9, 7], defense: 3,
-    effects: (n) => [fx.block(n)],
+    id: 'iron_skin', name: 'Iron Skin', type: 'action', cost: 0, rarity: 'uncommon',
+    playable: cond.never(), text: 'Cannot be played. Pitch it or defend with it.',
+    values: [0, 0, 0], defense: [7, 6, 5],
+    effects: () => [],
   }),
   ...pitchVariants({
     // Demonstrates a conditional effect: bonus damage once you have played 2+ cards this turn.

@@ -1,4 +1,4 @@
-import type { CardDef, CardType, EffectSpec, Rarity } from '../engine';
+import type { CardDef, CardType, ConditionSpec, EffectSpec, Rarity } from '../engine';
 
 export interface VariantSpec {
   /** Base id; variants become `${id}_1`, `${id}_2`, `${id}_3` (suffix = pitch value). */
@@ -15,6 +15,10 @@ export interface VariantSpec {
   values: [number, number, number];
   /** Defense value (same for all variants, or per variant). */
   defense?: number | [number, number, number];
+  /** Extra play condition. `cond.never()` makes a pitch-or-defend-only card. */
+  playable?: ConditionSpec;
+  /** Overrides the generated rules text. */
+  text?: string;
   /** Build the effects from the variant's number. */
   effects: (n: number) => EffectSpec[];
 }
@@ -38,6 +42,8 @@ export function pitchVariants(s: VariantSpec): CardDef[] {
       keywords: s.keywords,
       tags: s.tags,
       effects: s.effects(n),
+      playable: s.playable,
+      text: s.text,
     };
   });
 }

@@ -224,6 +224,12 @@ const checkWho = (p: Record<string, unknown>, v: Validator) => {
 };
 
 export const builtinConditions: Record<string, ConditionHandler> = {
+  /** Always false. Put it in a card's `playable` for a card that can only be pitched or used to defend. */
+  never: {
+    describe: () => 'never',
+    test: () => false,
+  },
+
   hpBelowPct: {
     describe: (p) => `${p.who === 'player' ? 'your' : p.who === 'self' ? 'its' : "the target's"} HP is below ${Math.round(p.pct * 100)}%`,
     validate: (p, v) => {
