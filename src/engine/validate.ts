@@ -191,14 +191,24 @@ export function validateRegistry(reg: Registry): string[] {
   // Reward tables ----------------------------------------------------------
   for (const t of reg.rewardTables.values()) {
     const w = `reward table '${t.id}'`;
-    if (!int(t.picks) || t.picks < 1) problems.push(`${w}: picks must be an integer >= 1`);
-    if (!t.entries.length) problems.push(`${w}: needs entries`);
-    t.entries.forEach((e, i) => {
-      const ew = `${w}.entries[${i}]`;
-      if (!(e.weight > 0)) problems.push(`${ew}: weight must be > 0`);
-      if (!reg.rewardKinds.has(e.kind)) problems.push(`${ew}: unknown reward kind '${e.kind}'`);
-      const source = e.kind === 'card' ? reg.cards : e.kind === 'equipment' ? reg.equipment : undefined;
-      for (const id of e.ids ?? []) if (source && !source.has(id)) problems.push(`${ew}: unknown ${e.kind} '${id}'`);
+    if (t.stages && (t.picks !== undefined || t.entries)) problems.push(`${w}: use either 'stages' or the single-screen shorthand (picks/entries), not both`);
+    const stages = t.stages ?? [{ picks: t.picks, entries: t.entries ?? [], allowSkip: t.allowSkip, fixed: false }];
+    if (!stages.length) problems.push(`${w}: needs at least one stage`);
+    stages.forEach((st, si) => {
+      const sw = t.stages ? `${w}.stages[${si}]` : w;
+      if (!st.fixed && (!int(st.picks) || (st.picks as number) < 1)) problems.push(`${sw}: picks must be an integer >= 1`);
+      if (!st.entries.length) problems.push(`${sw}: needs entries`);
+      st.entries.forEach((e, i) => {
+        const ew = `${sw}.entries[${i}]`;
+        if (!(e.weight > 0)) problems.push(`${ew}: weight must be > 0`);
+        if (!reg.rewardKinds.has(e.kind)) problems.push(`${ew}: unknown reward kind '${e.kind}'`);
+        const source = e.kind === 'card' ? reg.cards : e.kind === 'equipment' ? reg.equipment : undefined;
+        for (const id of e.ids ?? []) if (source && !source.has(id)) problems.push(`${ew}: unknown ${e.kind} '${id}'`);
+        for (const k of ['percentOfMax', 'percentOfLost'] as const) {
+          const v = e[k];
+          if (v !== undefined && !(typeof v === 'number' && v > 0 && v <= 1)) problems.push(`${ew}: ${k} must be a number in (0, 1]`);
+        }
+      });
     });
   }
 

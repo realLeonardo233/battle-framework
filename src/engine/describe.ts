@@ -141,8 +141,8 @@ export function formatEvent(reg: Registry, state: BattleState, e: GameEvent): st
     }
     case 'equipmentBroken': return `  ${eq(e.defId)} is destroyed!`;
     case 'entityDied': return `  ${name(e.entity)} ${e.entity === PLAYER ? 'are' : 'is'} defeated`;
-    case 'rewardOffered': return 'Choose a reward.';
-    case 'rewardChosen': return e.option ? `Reward taken: ${e.option.kind}` : 'Reward skipped.';
+    case 'rewardOffered': return null; // the prompt itself shows the options
+    case 'rewardChosen': return e.option ? `Reward taken: ${reg.rewardKinds.get(e.option.kind)?.label(e.option, reg) ?? e.option.kind}` : 'Reward skipped.';
     case 'battleEnd': return e.result === 'victory' ? '*** VICTORY ***' : `*** DEFEAT${e.reason ? ` (${e.reason})` : ''} ***`;
     default: return null;
   }

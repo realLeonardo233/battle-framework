@@ -6,7 +6,7 @@ const engine = testEngine();
 
 /** Win the battle in one blow and stop at the reward decision. */
 function win(table?: string, extra: Parameters<typeof startBattle>[1] = {}): BattleState {
-  let { state } = startBattle(engine, { enemies: ['glass'], table, ...extra });
+  let { state } = startBattle(engine, { enemies: ['glass'], table, hp: 30, ...extra }); // hurt, so heals are offered
   state = rig(state, { hand: ['hit3', 'blank1', 'blank1', 'blank1'], enemyHp: [1] });
   return play(engine, state, 'hit3', { target: 'e1' }).state;
 }
@@ -45,7 +45,7 @@ describe('rewards after a victory', () => {
     const r = step(engine, s, { type: 'pickReward', index: options.findIndex((o) => o.kind === 'card') });
     s = r.state;
     expect(r.events.some((e) => e.type === 'rewardChosen')).toBe(true);
-    expect(engine.outcome(s)).toMatchObject({ result: 'victory', reward: { kind: 'card', defId: 'wall' } });
+    expect(engine.outcome(s)).toMatchObject({ result: 'victory', rewards: [{ kind: 'card', defId: 'wall' }] });
     expect(engine.legalActions(s)).toEqual([]);
   });
 
@@ -55,7 +55,7 @@ describe('rewards after a victory', () => {
     const open = win('default');
     expect(engine.legalActions(open).some((a) => a.type === 'skipReward')).toBe(true);
     const skipped = step(engine, open, { type: 'skipReward' }).state;
-    expect(engine.outcome(skipped)).toMatchObject({ result: 'victory', reward: null });
+    expect(engine.outcome(skipped)).toMatchObject({ result: 'victory', rewards: [] });
   });
 
   it('there is no reward with no table, and an unknown table is rejected up front', () => {
@@ -82,7 +82,7 @@ describe('applying the outcome to the run (the battle/run boundary)', () => {
     const before = loadout();
     const snapshot = structuredClone(before);
     const next = engine.applyOutcome(before, {
-      result: 'victory', hp: 18, turns: 4, reward: null,
+      result: 'victory', hp: 18, turns: 4, rewards: [],
       equipment: [
         { defId: 'sword', defenseCounters: 0, destroyed: false },
         { defId: 'shield', defenseCounters: 0, destroyed: false },
@@ -97,7 +97,7 @@ describe('applying the outcome to the run (the battle/run boundary)', () => {
   it('adds a chosen card, heals (capped at max HP), and replaces equipment that shares a slot', () => {
     const base = loadout();
     const out = (reward: { kind: string; [k: string]: unknown }) => ({
-      result: 'victory' as const, hp: 35, turns: 3, reward, equipment: base.equipment.map((e) => ({ ...e })),
+      result: 'victory' as const, hp: 35, turns: 3, rewards: [reward], equipment: base.equipment.map((e) => ({ ...e })),
     });
 
     expect(engine.applyOutcome(base, out({ kind: 'card', defId: 'wall' })).deck).toContain('wall');
@@ -115,8 +115,8 @@ describe('applying the outcome to the run (the battle/run boundary)', () => {
     state = rig(state, { hand: ['blank1', 'blank1', 'blank1', 'blank1'] });
     const r = step(engine, step(engine, state, { type: 'endTurn' }).state, { type: 'skipArsenal' });
     const outcome = engine.outcome(r.state)!;
-    expect(outcome).toMatchObject({ result: 'defeat', hp: 0, reward: null });
-    expect(r.state.reward).toBeNull();
+    expect(outcome).toMatchObject({ result: 'defeat', hp: 0, rewards: [] });
+    expect(r.state.rewards).toBeNull();
     const l = mkLoadout({ hp: 3 });
     expect(engine.applyOutcome(l, outcome).deck).toEqual(l.deck);
   });
@@ -159,7 +159,7 @@ describe('reward details (what the player sees before choosing)', () => {
   it('what the detail says is what applyOutcome does', () => {
     const base = mkLoadout({ equipment: ['sword', 'shield', 'helm'] });
     const next = engine.applyOutcome(base, {
-      result: 'victory', hp: 40, turns: 1, reward: { kind: 'equipment', defId: 'hammer' },
+      result: 'victory', hp: 40, turns: 1, rewards: [{ kind: 'equipment', defId: 'hammer' }],
       equipment: base.equipment.map((e) => ({ ...e })),
     });
     expect(next.equipment.map((e) => e.defId).sort()).toEqual(['hammer', 'helm']);

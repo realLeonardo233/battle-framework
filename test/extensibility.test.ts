@@ -118,7 +118,7 @@ describe('adding content through packs', () => {
     expect(g.pending?.kind).toBe('reward');
     g = engine.apply(g, { type: 'pickReward', index: 0 }).state;
     const out = engine.outcome(g)!;
-    expect(engine.rewardLabel(out.reward!)).toBe('25 gold');
+    expect(engine.rewardLabel(out.rewards[0]!)).toBe('25 gold');
     expect((engine.applyOutcome(mkLoadout(), out) as unknown as { gold: number }).gold).toBe(25);
   });
 

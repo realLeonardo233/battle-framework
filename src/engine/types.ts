@@ -112,8 +112,8 @@ export type GameEvent =
   | { type: 'equipmentBroken'; equipment: InstanceId; defId: string }
   | { type: 'entityDied'; entity: EntityId }
   | { type: 'shuffled'; zone: 'deck' }
-  | { type: 'rewardOffered'; options: RewardOption[] }
-  | { type: 'rewardChosen'; option: RewardOption | null }
+  | { type: 'rewardOffered'; options: RewardOption[]; stage: number }
+  | { type: 'rewardChosen'; option: RewardOption | null; stage: number }
   | { type: 'battleEnd'; result: 'victory' | 'defeat'; reason?: string }
   | { type: 'custom'; name: string; data?: unknown };
 
@@ -160,6 +160,8 @@ export const defaultRules: Rules = {
 
 export interface CardDef {
   id: string;
+  /** Cards that are the same design in different pitch strengths share a family (see pitchVariants). Reward 'retune' moves between them. */
+  family?: string;
   name: string;
   type: CardType;
   rarity?: Rarity;
@@ -297,12 +299,31 @@ export interface RewardEntry {
   tags?: string[];
   excludeTags?: string[];
   amount?: number;
+  /** Heal: fraction of max HP (0.25 = 25%). */
+  percentOfMax?: number;
+  /** Heal: fraction of the HP the player has lost. */
+  percentOfLost?: number;
 }
 
+/** One reward screen: pick one of `picks` options rolled from `entries`. */
+export interface RewardStageDef {
+  picks?: number;
+  entries: RewardEntry[];
+  allowSkip?: boolean;
+  /** Offer every entry once, in order, instead of rolling `picks` weighted ones. */
+  fixed?: boolean;
+}
+
+/**
+ * A reward table is a list of screens ("stages"), taken in order; each stage's pick is applied
+ * before the next stage is rolled, so later stages see the earlier picks.
+ * Single-screen shorthand: put `picks`/`entries`/`allowSkip` directly on the table.
+ */
 export interface RewardTableDef {
   id: string;
-  picks: number;
-  entries: RewardEntry[];
+  stages?: RewardStageDef[];
+  picks?: number;
+  entries?: RewardEntry[];
   allowSkip?: boolean;
 }
 
@@ -311,8 +332,14 @@ export interface RewardKindDef {
   label(opt: RewardOption, reg: Registry): string;
   /** Optional detail lines for a UI (card text, what a piece of gear replaces...). `equipment` is what the player wears now. */
   describe?(opt: RewardOption, reg: Registry, equipment: EquipmentLoadout[]): string[];
-  /** All options this entry could produce. The generator picks randomly among them. */
-  candidates(entry: RewardEntry, reg: Registry, rules: Rules): RewardOption[];
+  /**
+   * All options this entry could produce; the generator picks randomly among them.
+   * `loadout` is the run as it would be right now (this battle's HP and deck, with earlier reward stages applied).
+   * Return [] when the option makes no sense (e.g. healing at full HP).
+   */
+  candidates(entry: RewardEntry, reg: Registry, rules: Rules, loadout: Loadout): RewardOption[];
+  /** If set, picking this option opens a follow-up screen with these options (with Back). */
+  expand?(opt: RewardOption, reg: Registry, loadout: Loadout): RewardOption[];
   apply(loadout: Loadout, opt: RewardOption, reg: Registry): Loadout;
 }
 
@@ -458,7 +485,8 @@ export interface BattleOutcome {
   hp: number;
   /** Same order as the input loadout. */
   equipment: EquipmentLoadout[];
-  reward: RewardOption | null;
+  /** What was picked on each reward screen, in order (skipped screens are left out). Applied in order by applyOutcome. */
+  rewards: RewardOption[];
   turns: number;
 }
 
@@ -540,7 +568,17 @@ export type Pending =
   | { kind: 'defend'; actor: Side }
   | { kind: 'arsenal'; actor: Side }
   | { kind: 'choose'; actor: Side; request: ChoiceRequest }
-  | { kind: 'reward'; actor: Side; options: RewardOption[]; allowSkip: boolean };
+  | {
+    kind: 'reward';
+    actor: Side;
+    options: RewardOption[];
+    allowSkip: boolean;
+    /** Which screen this is (0-based) and how many the table has. */
+    stage: number;
+    stages: number;
+    /** Set while drilled into a follow-up screen: the screen `cancel` returns to. */
+    back: { options: RewardOption[]; allowSkip: boolean } | null;
+  };
 
 export type QueueItem =
   | {
@@ -580,7 +618,7 @@ export interface BattleState {
   combat: CombatState | null;
   result: 'victory' | 'defeat' | null;
   endReason: string | null;
-  reward: { offered: RewardOption[]; chosen: RewardOption | null } | null;
+  rewards: { stage: number; chosen: RewardOption[] } | null;
 }
 
 // ---------------------------------------------------------------------------

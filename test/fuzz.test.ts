@@ -124,8 +124,9 @@ describe('fuzz: the whole run loop (battle -> outcome -> next battle)', () => {
       if (out.result !== 'victory') break;
       wins++;
       const next = engine.applyOutcome(loadout, out);
-      expect(next.hp).toBe(Math.min(next.maxHp, out.hp + (out.reward?.kind === 'heal' ? out.reward.amount : 0)));
-      expect(next.deck.length).toBe(loadout.deck.length + (out.reward?.kind === 'card' ? 1 : 0));
+      const healed = out.rewards.filter((r) => r.kind === 'heal').reduce((n, r) => n + (r.amount as number), 0);
+      expect(next.hp).toBe(Math.min(next.maxHp, out.hp + healed));
+      expect(next.deck.length).toBe(loadout.deck.length + out.rewards.filter((r) => r.kind === 'card').length);
       loadout = next;
     }
     expect(wins).toBeGreaterThanOrEqual(3);

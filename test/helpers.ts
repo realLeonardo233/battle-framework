@@ -58,6 +58,10 @@ export const testCards: CardDef[] = [
     type: 'attack', pitch: 1, targeting: 'enemy',
     effects: [fx.when(cond.hpBelowPct('target', 0.5), [fx.damage(10)], [fx.damage(1)])],
   }),
+  // One design in three pitch strengths (a "family"), for the retune reward.
+  card('sw1', { type: 'attack', pitch: 1, family: 'sw', targeting: 'enemy', effects: [fx.damage(7)] }),
+  card('sw2', { type: 'attack', pitch: 2, family: 'sw', targeting: 'enemy', effects: [fx.damage(5)] }),
+  card('sw3', { type: 'attack', pitch: 3, family: 'sw', targeting: 'enemy', effects: [fx.damage(3)] }),
   card('react', { type: 'reaction', window: 'defend', cost: 1, pitch: 1, effects: [fx.defenseBonus(4)] }),
   card('react0', { type: 'reaction', window: 'defend', cost: 0, pitch: 1, effects: [fx.defenseBonus(2)] }),
 ];
@@ -149,6 +153,16 @@ export const testPack: ContentPack = {
       ],
     },
     { id: 'rare_only', picks: 2, allowSkip: false, entries: [{ weight: 1, kind: 'card', rarity: ['rare'] }, { weight: 1, kind: 'heal', amount: 3 }] },
+    // Screen 1: one card. Screen 2: heal 25% of max HP OR retune (both always offered).
+    {
+      id: 'two_stage',
+      stages: [
+        { picks: 1, entries: [{ weight: 1, kind: 'card', ids: ['sw2'] }] },
+        { fixed: true, allowSkip: false, entries: [{ weight: 1, kind: 'heal', percentOfMax: 0.25 }, { weight: 1, kind: 'retune' }] },
+      ],
+    },
+    { id: 'heal_max', stages: [{ fixed: true, entries: [{ weight: 1, kind: 'heal', percentOfMax: 0.25 }] }] },
+    { id: 'heal_lost', stages: [{ fixed: true, entries: [{ weight: 1, kind: 'heal', percentOfLost: 0.5 }] }] },
     { id: 'cards_with_reactions', picks: 3, entries: [{ weight: 1, kind: 'card', ids: ['react', 'react0', 'hit5', 'hit9'] }] },
   ],
 };

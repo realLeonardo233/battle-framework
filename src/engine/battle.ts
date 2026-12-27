@@ -39,7 +39,7 @@ import {
   pushEffects,
 } from './ops';
 import { nextRandom, shuffleInPlace, weightedIndex } from './rng';
-import { generateRewards } from './rewards';
+import { expandReward, generateStage, tableStages } from './rewards';
 import {
   IllegalActionError,
   PLAYER,
@@ -137,7 +137,7 @@ export function createBattle(reg: Registry, setup: BattleSetup): StepResult {
     combat: null,
     result: null,
     endReason: null,
-    reward: null,
+    rewards: null,
   };
 
   state.player.deck = shuffleInPlace(
@@ -300,6 +300,7 @@ export function legalActions(reg: Registry, s: BattleState): Action[] {
     case 'reward': {
       const out: Action[] = p.options.map((_, index): Action => ({ type: 'pickReward', index }));
       if (p.allowSkip) out.push({ type: 'skipReward' });
+      if (p.back) out.push({ type: 'cancel' }); // back out of a follow-up screen
       return out;
     }
   }
@@ -353,6 +354,12 @@ function perform(c: Ctx, a: Action): void {
       return;
     }
     case 'cancel':
+      if (s.pending?.kind === 'reward' && s.pending.back) {
+        const { back } = s.pending;
+        s.pending = { ...s.pending, options: back.options, allowSkip: back.allowSkip, back: null };
+        emit(c, { type: 'rewardOffered', options: back.options, stage: s.pending.stage });
+        return;
+      }
       // The interrupted decision (if any) is restored by settle().
       s.pending = null;
       return;
@@ -389,22 +396,47 @@ function perform(c: Ctx, a: Action): void {
 
     case 'pickReward': {
       const pend = s.pending as Extract<Pending, { kind: 'reward' }>;
-      const option = pend.options[a.index] ?? null;
-      finishRewards(c, option);
+      const option = pend.options[a.index] as RewardOption;
+      // Some options open a follow-up screen (retune -> which card?). Only one level deep.
+      const follow = pend.back === null ? expandReward(c, option, rewardsChosen(s)) : [];
+      if (follow.length) {
+        s.pending = { ...pend, options: follow, allowSkip: false, back: { options: pend.options, allowSkip: pend.allowSkip } };
+        emit(c, { type: 'rewardOffered', options: follow, stage: pend.stage });
+        return;
+      }
+      rewardsChosen(s).push(option);
+      emit(c, { type: 'rewardChosen', option, stage: pend.stage });
+      openRewardStage(c, pend.stage + 1);
       return;
     }
-    case 'skipReward':
-      finishRewards(c, null);
+    case 'skipReward': {
+      const pend = s.pending as Extract<Pending, { kind: 'reward' }>;
+      emit(c, { type: 'rewardChosen', option: null, stage: pend.stage });
+      openRewardStage(c, pend.stage + 1);
       return;
+    }
   }
 }
 
-function finishRewards(c: Ctx, option: RewardOption | null): void {
-  const s = c.state;
-  if (s.reward) s.reward.chosen = option;
+const rewardsChosen = (s: BattleState): RewardOption[] => (s.rewards ??= { stage: 0, chosen: [] }).chosen;
+
+/** Show the next reward screen that has anything to offer, or finish the battle. */
+function openRewardStage(c: Ctx, from: number): void {
+  const { reg, state: s } = c;
+  const table = reg.rewardTables.get(s.rewardTable);
+  const stages = table ? tableStages(table) : [];
+  const chosen = rewardsChosen(s);
+  for (let i = from; i < stages.length; i++) {
+    const stage = stages[i] as (typeof stages)[number];
+    const options = generateStage(c, stage, chosen);
+    if (!options.length) continue; // nothing sensible to offer on this screen (e.g. healing at full HP)
+    s.rewards = { stage: i, chosen };
+    s.pending = { kind: 'reward', actor: 'player', options, allowSkip: stage.allowSkip ?? true, stage: i, stages: stages.length, back: null };
+    emit(c, { type: 'rewardOffered', options, stage: i });
+    return;
+  }
   s.pending = null;
   s.phase = 'done';
-  emit(c, { type: 'rewardChosen', option });
 }
 
 // ---------------------------------------------------------------------------
@@ -659,15 +691,8 @@ function advance(c: Ctx): void {
     }
 
     case 'victory': {
-      const table = reg.rewardTables.get(s.rewardTable);
-      const options = table ? generateRewards(c, table) : [];
-      if (!table || options.length === 0) {
-        s.phase = 'done';
-        return;
-      }
-      s.reward = { offered: options, chosen: null };
-      s.pending = { kind: 'reward', actor: 'player', options, allowSkip: table.allowSkip ?? true };
-      emit(c, { type: 'rewardOffered', options });
+      s.rewards = { stage: 0, chosen: [] };
+      openRewardStage(c, 0);
       return;
     }
 
@@ -732,7 +757,7 @@ export function getOutcome(s: BattleState): BattleOutcome | null {
     reason: s.endReason ?? undefined,
     hp: s.player.hp,
     equipment: s.player.equipment.map((q) => ({ defId: q.defId, defenseCounters: q.defenseCounters, destroyed: q.destroyed })),
-    reward: s.reward?.chosen ?? null,
+    rewards: s.rewards?.chosen ?? [],
     turns: s.turn,
   };
 }

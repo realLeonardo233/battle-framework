@@ -16,6 +16,7 @@ import type {
   Loadout,
   Registry,
   RewardEntry,
+  RewardStageDef,
   RewardKindDef,
   RewardOption,
   RewardTableDef,
@@ -85,9 +86,18 @@ export const builtinRewardKinds: RewardKindDef[] = [
     apply: (l, o, reg) => equipOrReplace(l, o.defId, reg),
   },
   {
+    // Fixed amount, or a percentage of max HP, or of the HP lost. Never offers more than you are missing.
     id: 'heal',
     label: (o) => `Heal ${o.amount} HP`,
-    candidates: (entry) => [{ kind: 'heal', amount: entry.amount ?? 10 }],
+    candidates: (entry, _reg, _rules, l) => {
+      const missing = l.maxHp - l.hp;
+      const raw =
+        entry.percentOfMax !== undefined ? Math.ceil(l.maxHp * entry.percentOfMax)
+        : entry.percentOfLost !== undefined ? Math.ceil(missing * entry.percentOfLost)
+        : (entry.amount ?? 10);
+      const amount = Math.min(raw, missing);
+      return amount > 0 ? [{ kind: 'heal', amount }] : [];
+    },
     apply: (l, o) => ({ ...l, hp: Math.min(l.maxHp, l.hp + o.amount) }),
   },
   {
@@ -96,22 +106,99 @@ export const builtinRewardKinds: RewardKindDef[] = [
     candidates: (entry) => [{ kind: 'maxHp', amount: entry.amount ?? 5 }],
     apply: (l, o) => ({ ...l, maxHp: l.maxHp + o.amount, hp: l.hp + o.amount }),
   },
+  {
+    // Shift one card in the deck to the neighbouring pitch strength of the same design
+    // (CardDef.family). Lower pitch = stronger card but less resource when pitched.
+    // Offered as one option; picking it opens a screen listing every concrete move.
+    id: 'retune',
+    label: (o, reg) => {
+      if (o.from === undefined) return 'Retune a card (shift its pitch by one)';
+      const a = reg.cards.get(o.from);
+      const b = reg.cards.get(o.to);
+      return `Retune ${a?.name ?? o.from}: pitch ${a?.pitch} -> ${b?.pitch}`;
+    },
+    describe: (o, reg) => {
+      if (o.from === undefined) return ['Choose a card in your deck and move it one pitch step up or down.'];
+      const a = reg.cards.get(o.from);
+      const b = reg.cards.get(o.to);
+      return a && b ? [`now:     ${cardLine(reg, a)}`, `becomes: ${cardLine(reg, b)}`] : [];
+    },
+    candidates: (_entry, reg, _rules, l) => (retuneMoves(reg, l.deck).length ? [{ kind: 'retune' }] : []),
+    expand: (_opt, reg, l) => retuneMoves(reg, l.deck),
+    apply: (l, o) => {
+      if (o.from === undefined) return l; // the un-expanded option changes nothing
+      const i = l.deck.indexOf(o.from);
+      if (i < 0) return l;
+      const deck = [...l.deck];
+      deck[i] = o.to;
+      return { ...l, deck };
+    },
+  },
 ];
 
-/** Roll the options for a reward table. Deterministic for a given battle state. */
-export function generateRewards(c: Ctx, table: RewardTableDef): RewardOption[] {
+/** Every (card -> neighbouring pitch of the same family) move available for the cards in `deck`. */
+function retuneMoves(reg: Registry, deck: string[]): RewardOption[] {
+  const out: { opt: RewardOption; name: string; from: number; to: number }[] = [];
+  for (const id of new Set(deck)) {
+    const d = reg.cards.get(id);
+    if (!d?.family) continue;
+    for (const other of reg.cards.values()) {
+      if (other.family === d.family && Math.abs(other.pitch - d.pitch) === 1) {
+        out.push({ opt: { kind: 'retune', from: d.id, to: other.id }, name: d.name, from: d.pitch, to: other.pitch });
+      }
+    }
+  }
+  out.sort((x, y) => x.name.localeCompare(y.name) || x.from - y.from || x.to - y.to);
+  return out.map((x) => x.opt);
+}
+
+/** A table as a list of screens (the single-screen shorthand becomes one stage). */
+export function tableStages(t: RewardTableDef): RewardStageDef[] {
+  return t.stages ?? [{ picks: t.picks, entries: t.entries ?? [], allowSkip: t.allowSkip }];
+}
+
+/** The run as it stands in the middle of the reward screens: this battle's HP and deck plus the picks so far. */
+export function loadoutNow(c: Ctx, chosen: RewardOption[]): Loadout {
+  const p = c.state.player;
+  const deck = [p.deck, p.hand, p.graveyard, p.pitch, p.arsenal, p.banished, p.inPlay].flatMap((z) => z.map((ci) => ci.defId));
+  let l: Loadout = {
+    name: p.id,
+    maxHp: p.maxHp,
+    hp: p.hp,
+    handSize: p.handSize,
+    deck,
+    equipment: p.equipment.map((q) => ({ defId: q.defId, defenseCounters: q.defenseCounters, destroyed: q.destroyed })),
+  };
+  for (const o of chosen) l = c.reg.rewardKinds.get(o.kind)?.apply(l, o, c.reg) ?? l;
+  return l;
+}
+
+/** Roll the options for one reward screen. Deterministic for a given battle state. */
+export function generateStage(c: Ctx, stage: RewardStageDef, chosen: RewardOption[]): RewardOption[] {
   const s = c.state;
+  const loadout = loadoutNow(c, chosen);
+  const cands = (entry: RewardEntry) => c.reg.rewardKinds.get(entry.kind)?.candidates(entry, c.reg, s.rules, loadout) ?? [];
   const out: RewardOption[] = [];
-  const weights = table.entries.map((e) => e.weight);
-  for (let attempt = 0; attempt < 60 && out.length < table.picks; attempt++) {
-    const entry = table.entries[weightedIndex(s, weights)] as RewardEntry;
-    const kind = c.reg.rewardKinds.get(entry.kind);
-    if (!kind) continue;
+  if (stage.fixed) {
+    for (const entry of stage.entries) {
+      const list = cands(entry);
+      if (list.length) out.push(randomPick(s, list));
+    }
+    return out;
+  }
+  const weights = stage.entries.map((e) => e.weight);
+  for (let attempt = 0; attempt < 60 && out.length < (stage.picks ?? 3); attempt++) {
+    const entry = stage.entries[weightedIndex(s, weights)] as RewardEntry;
     const taken = new Set(out.map((o) => JSON.stringify(o)));
-    const cands = kind.candidates(entry, c.reg, s.rules).filter((o) => !taken.has(JSON.stringify(o)));
-    if (cands.length) out.push(randomPick(s, cands));
+    const list = cands(entry).filter((o) => !taken.has(JSON.stringify(o)));
+    if (list.length) out.push(randomPick(s, list));
   }
   return out;
+}
+
+/** The follow-up screen for an option (e.g. which card to retune), or [] if it has none. */
+export function expandReward(c: Ctx, opt: RewardOption, chosen: RewardOption[]): RewardOption[] {
+  return c.reg.rewardKinds.get(opt.kind)?.expand?.(opt, c.reg, loadoutNow(c, chosen)) ?? [];
 }
 
 export function rewardLabel(reg: Registry, opt: RewardOption): string {
@@ -123,12 +210,11 @@ export function rewardDetail(reg: Registry, opt: RewardOption, equipment: Equipm
   return reg.rewardKinds.get(opt.kind)?.describe?.(opt, reg, equipment) ?? [];
 }
 
-/** Fold a finished battle back into the run's loadout (HP, equipment wear, chosen reward). */
+/** Fold a finished battle back into the run's loadout (HP, equipment wear, then every chosen reward in order). */
 export function applyOutcome(reg: Registry, loadout: Loadout, outcome: BattleOutcome): Loadout {
   let next: Loadout = { ...loadout, hp: outcome.hp, equipment: outcome.equipment.map((e) => ({ ...e })) };
-  if (outcome.result === 'victory' && outcome.reward) {
-    const kind = reg.rewardKinds.get(outcome.reward.kind);
-    if (kind) next = kind.apply(next, outcome.reward, reg);
+  if (outcome.result === 'victory') {
+    for (const r of outcome.rewards) next = reg.rewardKinds.get(r.kind)?.apply(next, r, reg) ?? next;
   }
   return next;
 }

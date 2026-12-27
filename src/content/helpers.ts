@@ -26,6 +26,7 @@ export function pitchVariants(s: VariantSpec): CardDef[] {
     const defense = Array.isArray(s.defense) ? s.defense[pitch - 1] : s.defense;
     return {
       id: `${s.id}_${pitch}`,
+      family: s.id,
       name: s.name,
       type: s.type,
       rarity: s.rarity,

@@ -6,7 +6,7 @@ The example content (cards, enemies, gear) is original placeholder content. Its 
 
 ```bash
 npm install
-npm test                                  # 135 tests
+npm test                                  # all tests
 npm run typecheck
 npm run play -- --encounter goblin        # interactive terminal battle
 npm run auto -- --encounter boss --seed 3 # a bot plays it
@@ -56,7 +56,7 @@ The engine runs on its own until it needs the player. That moment is `state.pend
 | `defend` | An enemy attack is incoming | `toggleDefender`, `confirmDefense` |
 | `arsenal` | End of turn, free arsenal slot | `setArsenal`, `skipArsenal` |
 | `choose` | An effect asked a question (e.g. discard which?) | `choose` |
-| `reward` | Victory | `pickReward`, `skipReward` |
+| `reward` | Victory (one screen at a time) | `pickReward`, `skipReward`, `cancel` (Back, on a follow-up screen) |
 
 Costs are paid by pitching cards from hand; the pitch value becomes resources. Leftover resources float until end of turn. Every `pending` has an `actor` field (always `player` today), which is the seam for adding opponent decisions later.
 
@@ -120,7 +120,24 @@ effects: {
 Use it as `fx.custom('siphon', { amount: 4 })`. A handler may also implement `needsChoice` to pause and ask the player. The helpers `dealDamage`, `gainBlock`, `heal`, `addStatus`, `drawCards`, `moveCard`, `emit`, `resolveTargets` are exported from `src/engine`. Always go through them so damage modifiers, triggers and animation events keep working.
 
 ### Rewards
-`RewardTableDef` is `{ id, picks, allowSkip?, entries: [{ weight, kind, rarity?, ids?, tags?, amount? }] }`. Built-in kinds: `card`, `equipment`, `heal`, `maxHp`. Add your own with `pack.rewardKinds` (`gold` in the extensibility test: `label`, `candidates`, `apply`). For UIs, `engine.rewardDetail(option, equipmentWorn)` returns the lines to show under an option: full card text, gear stats, and exactly which worn items a new piece would replace. A kind opts in with an optional `describe(opt, reg, equipment)` hook; kinds without one return no extra lines. Starter-rarity cards never drop. Reaction cards are only offered when their window is enabled.
+A reward table is a list of **screens** (`stages`). Each pick is applied before the next screen is rolled, so later screens see earlier picks (a card you just won can be retuned on screen 2).
+
+```ts
+{ id: 'default', stages: [
+  { picks: 3, entries: [{ weight: 6, kind: 'card', rarity: ['common'] }, { weight: 2, kind: 'equipment', rarity: ['common'] }] },
+  { fixed: true, allowSkip: false, entries: [{ weight: 1, kind: 'heal', percentOfMax: 0.25 }, { weight: 1, kind: 'retune' }] },
+]}
+```
+A stage rolls `picks` weighted entries, or with `fixed: true` offers every entry once. `allowSkip` defaults to true. A screen with nothing to offer (healing at full HP, retuning a deck with no variants) is skipped silently; if no screens are left the battle simply ends. The single-screen shorthand `{ id, picks, entries, allowSkip }` still works.
+
+Built-in kinds:
+- `card`, `equipment`, `maxHp`.
+- `heal`: `amount` (flat), `percentOfMax`, or `percentOfLost` (a fraction of the HP you are missing). Never offers more than you are missing, and is not offered at full HP.
+- `retune`: moves one card in the deck to the neighbouring pitch strength of the same design. Cards that are the same design share a `family` (`pitchVariants` sets it for you), and a move only goes one step (pitch 1 <-> 2 <-> 3). Picking Retune opens a follow-up screen listing every concrete move (`{ kind: 'retune', from, to }`) with Back (`cancel`). The whole deck counts, including cards played or discarded this battle.
+
+A kind can opt in to a follow-up screen with `expand(opt, reg, loadout)`, to show detail with `describe(opt, reg, equipment)`, and to hide itself by returning `[]` from `candidates(entry, reg, rules, loadout)`. `loadout` is the run as it is right now. Add your own kinds with `pack.rewardKinds` (`gold` in the extensibility test).
+
+`BattleOutcome.rewards` is the list of picks in order (skipped screens leave nothing); `applyOutcome` applies them in order. For UIs, `engine.rewardDetail(option, equipmentWorn)` returns the lines to show under an option: full card text, gear stats, which worn items a new piece would replace, or the before/after of a retune. Starter-rarity cards never drop. Reaction cards are only offered when their window is enabled.
 
 ## For your UI: the event stream
 

@@ -122,7 +122,7 @@ function labelAction(engine: Engine, s: BattleState, a: Action): string {
       const d = cardDef(reg, (findCard(s, a.cardId) as { card: { defId: string } }).card.defId);
       return `Pitch ${d.name} (+${d.pitch} resource)`;
     }
-    case 'cancel': return 'Cancel';
+    case 'cancel': return s.pending?.kind === 'reward' ? 'Back' : 'Cancel';
     case 'toggleDefender': {
       const on = s.combat?.selected.includes(a.id) ? '[x]' : '[ ]';
       const c = findCard(s, a.id);
@@ -153,7 +153,7 @@ function promptHeader(s: BattleState): string {
     case 'defend': return 'Choose defenders (toggle), then confirm:';
     case 'arsenal': return 'End of turn: put a card in your arsenal?';
     case 'choose': return `${p.request.prompt}:`;
-    case 'reward': return 'Victory! Choose a reward:';
+    case 'reward': return p.back ? 'Choose which card to retune:' : p.stages > 1 ? `Victory! Reward ${p.stage + 1} of ${p.stages}:` : 'Victory! Choose a reward:';
     default: return '';
   }
 }
@@ -170,7 +170,7 @@ function summary(engine: Engine, s: BattleState): void {
   console.log(`\nResult: ${o.result.toUpperCase()}${o.reason ? ` (${o.reason})` : ''} in ${o.turns} turn${o.turns === 1 ? '' : 's'}. HP left: ${o.hp}.`);
   const worn = o.equipment.filter((q) => q.defenseCounters < 0 || q.destroyed);
   for (const q of worn) console.log(`  ${engine.reg.equipment.get(q.defId)!.name}: ${q.destroyed ? 'destroyed' : `${q.defenseCounters} defense`}`);
-  if (o.reward) console.log(`  Reward: ${engine.rewardLabel(o.reward)}`);
+  for (const r of o.rewards) console.log(`  Reward: ${engine.rewardLabel(r)}`);
 }
 
 // ---------------------------------------------------------------------------
