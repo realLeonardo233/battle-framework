@@ -1,0 +1,158 @@
+# Battle framework
+
+A headless, single-battle engine for a roguelike deckbuilder: play cards, pitch cards to pay costs, equip gear in slots, keep a card in the arsenal, fight enemies that telegraph their next move, then pick a reward. It has no graphics. It takes actions in and gives events out, so any UI (or a bot, or a test) can drive it.
+
+The example content (cards, enemies, gear) is original placeholder content. Its numbers are untuned.
+
+```bash
+npm install
+npm test                                  # 135 tests
+npm run typecheck
+npm run play -- --encounter goblin        # interactive terminal battle
+npm run auto -- --encounter boss --seed 3 # a bot plays it
+npm run play -- --list                    # encounters
+```
+Flags: `--seed <n>`, `--encounter <name>`, `--auto` / `--random` (bot), `--reactions` (turns on the defend reaction window and adds Parry cards), `--quiet`.
+
+## The loop
+
+```ts
+import { createGameEngine, encounters, starterLoadout } from './src/content';
+
+const engine = createGameEngine();                       // your content + the built-ins
+let { state, events } = engine.start({
+  seed: 1,
+  loadout: starterLoadout(),
+  enemies: [{ defId: 'goblin_raider' }],
+  rewardTable: 'default',
+});
+
+while (!engine.outcome(state)) {
+  const actions = engine.legalActions(state);            // everything the player may do right now
+  ({ state, events } = engine.apply(state, actions[0])); // pure: returns a NEW state + events
+}
+const outcome = engine.outcome(state);                   // { result, hp, equipment, reward, turns }
+const nextLoadout = engine.applyOutcome(loadout, outcome);
+```
+
+Three properties to rely on:
+
+- **`apply` is pure.** It never mutates the state you pass in. Undo, replay, AI lookahead and save/load come free.
+- **State is plain JSON** (no functions, Maps or Infinity). `JSON.stringify(state)` is a valid save game, even mid-decision.
+- **It is deterministic.** The RNG lives in `state.rng`, so the same seed and the same actions always give the same battle.
+
+`engine.legalActions(state)` is the single source of truth for what is allowed. Build your UI buttons from it, and a bad action throws `IllegalActionError`.
+
+## Turn structure
+
+`start` → player turn (draw up, gain AP, `main`) → end of turn (arsenal prompt, pitched cards go to the deck bottom, hand refills to `handSize`) → enemy turn (each living enemy runs its **telegraphed intent**, then picks the next one) → repeat. The battle ends at victory (then a reward prompt), defeat, or `rules.maxTurns`.
+
+The engine runs on its own until it needs the player. That moment is `state.pending`:
+
+| `pending.kind` | Meaning | Actions |
+|---|---|---|
+| `main` | Your turn | `play`, `activate`, `endTurn` |
+| `pay` | A card costs more than you have floating | `pitch`, `cancel` |
+| `defend` | An enemy attack is incoming | `toggleDefender`, `confirmDefense` |
+| `arsenal` | End of turn, free arsenal slot | `setArsenal`, `skipArsenal` |
+| `choose` | An effect asked a question (e.g. discard which?) | `choose` |
+| `reward` | Victory | `pickReward`, `skipReward` |
+
+Costs are paid by pitching cards from hand; the pitch value becomes resources. Leftover resources float until end of turn. Every `pending` has an `actor` field (always `player` today), which is the seam for adding opponent decisions later.
+
+## Adding content
+
+Everything is data in a `ContentPack`. Registering it validates it and reports **all** mistakes at once (`ContentError`): unknown ops, statuses or intents, functions hidden inside effect data, duplicate ids, impossible reward tables.
+
+### A card
+```ts
+// src/content/cards.ts
+{ id: 'fireball', name: 'Fireball', type: 'attack', cost: 2, pitch: 1, defense: 0,
+  rarity: 'rare', targeting: 'enemy',
+  effects: [fx.damage(9), fx.status('burn', 2)] },
+```
+`pitchVariants({...})` in `content/helpers.ts` makes the three pitch strengths of one design (`strike_1/_2/_3`). Keywords such as `goAgain` and `exhaust` go in `keywords: [...]`. Rules text is generated from `effects`, so you never write card text by hand.
+
+Effect builders (`fx`): `damage block heal loseHp draw discard gainAP gainResource status attack defenseBonus when custom`. Conditions (`cond`): `hpBelowPct hasStatus playedThisTurn handEmpty`.
+
+### An enemy
+```ts
+{ id: 'slime', name: 'Slime', maxHp: 30,
+  intents: [
+    { id: 'splat', name: 'Splat', actions: [fx.attack(6)] },
+    { id: 'ooze',  name: 'Ooze',  actions: [fx.block(5), fx.status('weak', 1)] },
+  ],
+  pattern: { type: 'weighted', weights: { splat: 3, ooze: 1 }, maxRepeat: 2 } }
+```
+Patterns: `cycle` (fixed order, optional `opening`), `weighted` (with `maxRepeat`), `custom` (a named function in `pack.intentPickers`, for bosses that react to HP or state). `fx.attack(power, { hits, maxCardDefenders })` opens the defend decision once per hit.
+
+### Equipment
+**What happens to gear:** equipping something into an occupied slot permanently discards the old item (there is no inventory). Gear that wears out is marked `destroyed`: it stays in the loadout, occupying its slot and doing nothing, until a new item in that slot replaces it. `applyOutcome` carries wear between battles, and `describeEquipment(reg, def, instance)` shows current (worn) defense.
+
+```ts
+{ id: 'buckler', name: 'Buckler', slots: ['offhand'], defense: 2, wear: 'counter' }
+```
+`slots` lists every slot it fills (a two-hander lists two). Defending with it wears it (`counter`, default: loses 1 defense each use; `breakOnBlock`; `none`). `abilities` add activated weapon attacks (`perTurn` limits), and `triggers` react to events. Slot names live in `rules.slots`.
+
+### A status
+```ts
+{ id: 'burn', name: 'Burn', debuff: true, decay: 'turn',
+  text: 'Lose 1 HP per stack at end of turn.',
+  triggers: [{ on: 'turnEnd', match: { entity: '$owner' }, effects: [fx.loseHp('$stacks', 'self')] }] }
+```
+Statuses can also change damage declaratively: `modify: { damageDealt: { add, mult }, damageTaken: { mult } }`, combined as `floor((base + Σadd) × Πmult)`. `decay: 'turn'` loses one stack per turn. **`decayAt`** says whose turn end ticks it: `'ownerTurn'` (default) or `'opponentTurn'`. Vulnerable uses `'opponentTurn'` so it lasts through the attacks it is meant to affect. Inside trigger effects, `'$stacks'` is the stack count and `'$owner'` the holder.
+
+### A brand-new effect, condition, keyword, reward kind
+These need a few lines of code, not engine changes. `test/extensibility.test.ts` is a working example of each:
+```ts
+effects: {
+  siphon: {
+    hostile: true,
+    describe: (p) => `Deal ${p.amount}, gain that much Block.`,
+    validate: (p, v) => { if (typeof p.amount !== 'number') v.error("needs 'amount'"); },
+    run(ec, p) {
+      const lost = dealDamage(ec, { from: ec.source, to: ec.target!, amount: p.amount, kind: 'effect' });
+      gainBlock(ec, ec.source, lost);
+    },
+  },
+},
+```
+Use it as `fx.custom('siphon', { amount: 4 })`. A handler may also implement `needsChoice` to pause and ask the player. The helpers `dealDamage`, `gainBlock`, `heal`, `addStatus`, `drawCards`, `moveCard`, `emit`, `resolveTargets` are exported from `src/engine`. Always go through them so damage modifiers, triggers and animation events keep working.
+
+### Rewards
+`RewardTableDef` is `{ id, picks, allowSkip?, entries: [{ weight, kind, rarity?, ids?, tags?, amount? }] }`. Built-in kinds: `card`, `equipment`, `heal`, `maxHp`. Add your own with `pack.rewardKinds` (`gold` in the extensibility test: `label`, `candidates`, `apply`). For UIs, `engine.rewardDetail(option, equipmentWorn)` returns the lines to show under an option: full card text, gear stats, and exactly which worn items a new piece would replace. A kind opts in with an optional `describe(opt, reg, equipment)` hook; kinds without one return no extra lines. Starter-rarity cards never drop. Reaction cards are only offered when their window is enabled.
+
+## For your UI: the event stream
+
+Every `apply` returns `events` in the order things happened: `cardMoved`, `damage` (with `amount`, `blocked`, `hpLost`), `statusChanged`, `intentSet`, `attackDeclared`, `defenseCommitted`, `equipmentWorn`, `entityDied`, `rewardOffered`, `battleEnd`, and so on (full list: `EVENT_TYPES` in `types.ts`, kept in sync with the type at compile time). Animate from events, then render `state` as the ground truth. `formatEvent(event, state, reg)` turns an event into log text. Descriptions come from `describeCard`, `describeEquipment`, `describeIntent`.
+
+## Between battles: the Loadout boundary
+
+A battle takes a `Loadout` (`hp`, `maxHp`, `handSize`, `deck: string[]`, `equipment[]`) and returns a `BattleOutcome`. `engine.applyOutcome(loadout, outcome)` returns a **new** loadout with HP, equipment wear and the chosen reward folded in, and never edits the old one. Map, shops and events (your run layer) only ever touch the `Loadout`; the battle code does not need to know they exist.
+
+## Bringing back reactions and priority
+
+The layer is cut down but not removed.
+
+- **Reactions are already there, switched off.** `rules.reactionWindows: ['defend']` (or the CLI flag `--reactions`) lets the player play `type: 'reaction'` cards with `window: 'defend'` while an attack is incoming. They use the same pay and resolve path as any card. A reaction played inside `defend` pushes the decision onto `state.suspended`; `settle()` restores it after the reaction resolves. A paid reaction nests a `pay` decision inside the `defend` one (`cancel` rolls it back), and all of it survives save/load.
+- **The attack in flight lives in `state.combat`**, outside `pending`, so reaction effects can modify it (`fx.defenseBonus`). Enemy actions queued behind the attack wait until defense is done.
+- **To add a window** (say `'enemyAttackDeclared'` or a reaction to your own cards): add the name to `ReactionWindow` in `types.ts`, then open it in `battle.ts` the way `defend` does, by pushing a pending decision with an actor, and list its legal reactions in `legalActions`.
+- **To add true priority** (the enemy answering your play): decisions already carry an `actor`, and the effect queue is a real LIFO stack (`state.queue`, top = end of array). Let a window push a pending decision with `actor: 'enemy'` and have an enemy policy answer it the same way the bots answer the player's.
+
+## Layout
+
+```
+src/engine/   types.ts (all the types, read this first), battle.ts (phases, legal actions),
+              combat.ts (defense), effects.ts (built-in ops), ops.ts (helpers custom ops use),
+              rewards.ts, validate.ts, registry.ts, describe.ts, rng.ts, index.ts
+src/content/  your game: cards, enemies, equipment, statuses, rewards, hero, encounters
+src/ai/       randomBot, greedyBot (also used by the fuzz tests)
+src/cli/      the terminal client
+test/         helpers.ts has a tiny content pack with known numbers; use it for exact assertions
+```
+
+## Know before you build on it
+
+- **Balance is a placeholder.** With the greedy bot, the Lone Goblin falls in ~4 turns and the boss almost never loses (~1% win). Tune it to taste.
+- **Simplifications by design:** one player, no reaction or priority layer by default, enemy turns are fully scripted (no enemy hand), `rules.maxTurns` (40) ends stalled fights as defeats.
+- **Tests** cover rules, defense, arsenal, enemies, statuses, rewards, choices, reactions, content validation, extensibility, and fuzz runs (288 bot-played battles with invariant checks after every action: card conservation, bounds, JSON round-trip, determinism, and that `legalActions` matches what `apply` accepts).

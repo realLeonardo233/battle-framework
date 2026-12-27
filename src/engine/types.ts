@@ -1,0 +1,627 @@
+/* =============================================================================
+ * Core types for the battle engine.
+ *
+ * Two kinds of data live here:
+ *
+ *  1. DEFINITIONS (CardDef, EquipmentDef, EnemyDef, StatusDef, ...)
+ *     Static content. Lives in the Registry. May contain functions.
+ *
+ *  2. STATE (BattleState and everything inside it)
+ *     Plain JSON only: no functions, Maps, classes or Infinity. That is what
+ *     makes states cloneable (structuredClone), saveable (JSON), replayable and
+ *     searchable (AI). State only ever stores *ids* of definitions.
+ * ============================================================================= */
+
+// ---------------------------------------------------------------------------
+// Basics
+// ---------------------------------------------------------------------------
+
+export type EntityId = string; // 'player' or an enemy instance id: 'e1', 'e2', ...
+export const PLAYER: EntityId = 'player';
+export type Side = 'player' | 'enemy';
+export type InstanceId = string; // card instance 'c12', equipment instance 'q3'
+
+export type ZoneName = 'hand' | 'deck' | 'graveyard' | 'pitch' | 'arsenal' | 'banished' | 'inPlay';
+export type CardType = 'attack' | 'action' | 'reaction';
+export type Rarity = 'starter' | 'common' | 'uncommon' | 'rare';
+export type DamageKind = 'attack' | 'effect';
+
+/** Windows in which reaction cards may be played. Add new windows here. */
+export type ReactionWindow = 'defend';
+
+// ---------------------------------------------------------------------------
+// Effects, conditions, triggers  (all plain data, so they can sit on the stack)
+// ---------------------------------------------------------------------------
+
+/** `{ op: 'damage', amount: 4, to: 'allEnemies' }`. Builders live in effects/fx.ts. */
+export interface EffectSpec {
+  op: string;
+  [param: string]: any;
+}
+
+/** `{ type: 'hpBelowPct', who: 'target', pct: 0.5 }` */
+export interface ConditionSpec {
+  type: string;
+  [param: string]: any;
+}
+
+/**
+ * Who an effect applies to.
+ *  - target      the enemy the player chose when playing the card
+ *  - self        whoever is the source of the effect
+ *  - player      the player
+ *  - allEnemies  every living enemy (the "enemy side")
+ *  - randomEnemy one random living enemy
+ *  - eventFrom / eventTo   the `from` / `to` of the event that fired a trigger
+ */
+export type TargetSel = 'target' | 'self' | 'player' | 'allEnemies' | 'randomEnemy' | 'eventFrom' | 'eventTo';
+
+export interface TriggerSpec {
+  /** Event type to listen for. */
+  on: EventType;
+  /** Shallow field match against the event. `'$owner'` means "the entity that owns this trigger". */
+  match?: Record<string, unknown>;
+  /** Extra condition, evaluated when the event fires. */
+  when?: ConditionSpec;
+  /** Pushed on the stack when it fires. `'$stacks'` params become the owner's status stacks. */
+  effects: EffectSpec[];
+  text?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Events: the engine's *output*. A UI plays these back to animate.
+// ---------------------------------------------------------------------------
+
+export const EVENT_TYPES = [
+  'battleStart', 'turnStart', 'turnEnd',
+  'cardMoved', 'cardPlayed', 'abilityActivated',
+  'resourcesChanged', 'apChanged',
+  'damage', 'blockGained', 'healed', 'statusChanged',
+  'intentSet', 'enemyActs',
+  'attackDeclared', 'defenseCommitted', 'attackResolved',
+  'equipmentWorn', 'equipmentBroken',
+  'entityDied', 'shuffled',
+  'rewardOffered', 'rewardChosen', 'battleEnd',
+  'custom',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export type MoveReason =
+  | 'draw' | 'play' | 'resolve' | 'pitch' | 'defend' | 'discard'
+  | 'arsenal' | 'cleanup' | 'reshuffle' | 'exhaust';
+
+export type GameEvent =
+  | { type: 'battleStart' }
+  | { type: 'turnStart'; side: Side; turn: number }
+  | { type: 'turnEnd'; entity: EntityId }
+  | { type: 'cardMoved'; card: InstanceId; defId: string; from: ZoneName; to: ZoneName; reason: MoveReason }
+  | { type: 'cardPlayed'; card: InstanceId; defId: string; cardType: CardType; from: 'hand' | 'arsenal'; target?: EntityId }
+  | { type: 'abilityActivated'; equipment: InstanceId; defId: string; index: number; target?: EntityId }
+  | { type: 'resourcesChanged'; delta: number; total: number }
+  | { type: 'apChanged'; delta: number; total: number }
+  | { type: 'damage'; from: EntityId; to: EntityId; kind: DamageKind; amount: number; reduced: number; blocked: number; hpLost: number }
+  | { type: 'blockGained'; entity: EntityId; amount: number; total: number }
+  | { type: 'healed'; entity: EntityId; amount: number }
+  | { type: 'statusChanged'; entity: EntityId; status: string; delta: number; stacks: number }
+  | { type: 'intentSet'; enemy: EntityId; intent: string | null }
+  | { type: 'enemyActs'; enemy: EntityId; intent: string }
+  | { type: 'attackDeclared'; attacker: EntityId; power: number }
+  | { type: 'defenseCommitted'; cards: InstanceId[]; equipment: InstanceId[]; total: number }
+  | { type: 'attackResolved'; attacker: EntityId; power: number; defense: number; hpLost: number }
+  | { type: 'equipmentWorn'; equipment: InstanceId; defId: string; defenseCounters: number }
+  | { type: 'equipmentBroken'; equipment: InstanceId; defId: string }
+  | { type: 'entityDied'; entity: EntityId }
+  | { type: 'shuffled'; zone: 'deck' }
+  | { type: 'rewardOffered'; options: RewardOption[] }
+  | { type: 'rewardChosen'; option: RewardOption | null }
+  | { type: 'battleEnd'; result: 'victory' | 'defeat'; reason?: string }
+  | { type: 'custom'; name: string; data?: unknown };
+
+// Compile-time guard: EVENT_TYPES and the GameEvent union must list the same types.
+type _EventsMissingFromList = Exclude<GameEvent['type'], EventType>;
+type _EventsMissingFromUnion = Exclude<EventType, GameEvent['type']>;
+const _eventListsMatch: [_EventsMissingFromList, _EventsMissingFromUnion] extends [never, never] ? true : never = true;
+void _eventListsMatch;
+
+// ---------------------------------------------------------------------------
+// Rules (per-battle switches)
+// ---------------------------------------------------------------------------
+
+export interface Rules {
+  /** Equipment slot names. Equipment declares which slots it occupies. */
+  slots: string[];
+  arsenalSize: number;
+  apPerTurn: number;
+  /** When the deck runs out, shuffle the graveyard back in. */
+  reshuffleGraveyard: boolean;
+  arsenalCanDefend: boolean;
+  /** Order pitched cards go to the bottom of the deck at end of turn. */
+  pitchOrder: 'pitched' | 'random';
+  /** Reaction windows that are switched on. Empty = no reaction/priority layer at all. */
+  reactionWindows: ReactionWindow[];
+  /** Safety valve: battle is lost if it reaches this turn. */
+  maxTurns: number;
+}
+
+export const defaultRules: Rules = {
+  slots: ['head', 'chest', 'arms', 'legs', 'weapon', 'offhand'],
+  arsenalSize: 1,
+  apPerTurn: 1,
+  reshuffleGraveyard: true,
+  arsenalCanDefend: true,
+  pitchOrder: 'pitched',
+  reactionWindows: [],
+  maxTurns: 40,
+};
+
+// ---------------------------------------------------------------------------
+// Definitions (content)
+// ---------------------------------------------------------------------------
+
+export interface CardDef {
+  id: string;
+  name: string;
+  type: CardType;
+  rarity?: Rarity;
+  /** Resources to pay when played (paid by pitching cards from hand). */
+  cost: number;
+  /** Resources gained when this card is pitched. 0 = cannot be pitched. */
+  pitch: number;
+  /** Defense value when committed as a defender. */
+  defense?: number;
+  /** Action points to play. Default 1 (attack/action), 0 (reaction). */
+  ap?: number;
+  /** 'enemy' = player picks one living enemy when playing. Default 'none'. */
+  targeting?: 'none' | 'enemy';
+  keywords?: string[];
+  effects: EffectSpec[];
+  tags?: string[];
+  /** Required for type 'reaction': the window it may be played in. */
+  window?: ReactionWindow;
+  /** Extra condition that must hold for the card to be playable. */
+  playable?: ConditionSpec;
+  /** Overrides the auto-generated rules text. */
+  text?: string;
+}
+
+export interface AbilityDef {
+  name: string;
+  cost: number;
+  ap: number;
+  targeting?: 'none' | 'enemy';
+  effects: EffectSpec[];
+  /** Max activations per turn (default unlimited). */
+  perTurn?: number;
+  playable?: ConditionSpec;
+  text?: string;
+}
+
+export interface EquipmentDef {
+  id: string;
+  name: string;
+  rarity?: Rarity;
+  /** Slots occupied. Two-handers list ['weapon', 'offhand']. */
+  slots: string[];
+  /** Defense value when committed as a defender. */
+  defense?: number;
+  /**
+   * What blocking does to it. Default 'counter'.
+   *  'none'         nothing
+   *  'counter'      -1 permanent defense counter per block; destroyed at 0 defense
+   *  'breakOnBlock' destroyed after one block
+   */
+  wear?: 'none' | 'counter' | 'breakOnBlock';
+  abilities?: AbilityDef[];
+  triggers?: TriggerSpec[];
+  tags?: string[];
+  text?: string;
+}
+
+export interface DamageInfo {
+  from: EntityId;
+  to: EntityId;
+  kind: DamageKind;
+}
+
+/** Final = floor((base + sum(add)) * product(mult)). Order-independent. */
+export interface DamageMod {
+  add?: (stacks: number, info: DamageInfo) => number;
+  mult?: (stacks: number, info: DamageInfo) => number;
+}
+
+export interface StatusDef {
+  id: string;
+  name: string;
+  text?: string;
+  debuff?: boolean;
+  /** When it ticks: 'turn' = lose 1 stack, 'clear' = removed, 'none' = permanent. */
+  decay?: 'none' | 'turn' | 'clear';
+  /**
+   * Whose turn END triggers the decay. Default 'ownerTurn' (right for things the owner *does*:
+   * weak, might, poison). Use 'opponentTurn' for things that matter while the owner is being
+   * attacked (vulnerable): they must survive until the opponent has had their turn.
+   */
+  decayAt?: 'ownerTurn' | 'opponentTurn';
+  modify?: { damageDealt?: DamageMod; damageTaken?: DamageMod };
+  triggers?: TriggerSpec[];
+}
+
+export interface IntentDef {
+  id: string;
+  name: string;
+  /** Effects run with the enemy as source. Hostile effects default to targeting the player. */
+  actions: EffectSpec[];
+}
+
+export type PatternDef =
+  | { type: 'cycle'; order: string[] }
+  | { type: 'weighted'; weights: Record<string, number>; maxRepeat?: number }
+  /** Name of a function in ContentPack.intentPickers. Use for phases, conditions, bosses. */
+  | { type: 'custom'; picker: string };
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  maxHp: number;
+  intents: IntentDef[];
+  pattern: PatternDef;
+  /** Forced first intents, in order, before `pattern` takes over. */
+  opening?: string[];
+  statuses?: Record<string, number>;
+  triggers?: TriggerSpec[];
+  tags?: string[];
+}
+
+export interface PickCtx {
+  state: BattleState;
+  enemy: EnemyState;
+  def: EnemyDef;
+  random(): number;
+}
+export type IntentPicker = (pc: PickCtx) => string;
+
+// Rewards ------------------------------------------------------------------
+
+/** `{ kind: 'card', defId: 'strike_1' }`, `{ kind: 'heal', amount: 10 }`, ... */
+export interface RewardOption {
+  kind: string;
+  [k: string]: any;
+}
+
+export interface RewardEntry {
+  weight: number;
+  kind: string;
+  /** Restrict to these definition ids. */
+  ids?: string[];
+  rarity?: Rarity[];
+  tags?: string[];
+  excludeTags?: string[];
+  amount?: number;
+}
+
+export interface RewardTableDef {
+  id: string;
+  picks: number;
+  entries: RewardEntry[];
+  allowSkip?: boolean;
+}
+
+export interface RewardKindDef {
+  id: string;
+  label(opt: RewardOption, reg: Registry): string;
+  /** Optional detail lines for a UI (card text, what a piece of gear replaces...). `equipment` is what the player wears now. */
+  describe?(opt: RewardOption, reg: Registry, equipment: EquipmentLoadout[]): string[];
+  /** All options this entry could produce. The generator picks randomly among them. */
+  candidates(entry: RewardEntry, reg: Registry, rules: Rules): RewardOption[];
+  apply(loadout: Loadout, opt: RewardOption, reg: Registry): Loadout;
+}
+
+export interface KeywordDef {
+  id: string;
+  label: string;
+  text: string;
+  /** Effects appended after the card's own effects. */
+  appendEffects?: EffectSpec[];
+  /** Where the card goes after resolving (default graveyard). */
+  afterPlay?: 'banished';
+}
+
+// ---------------------------------------------------------------------------
+// Effect handlers
+// ---------------------------------------------------------------------------
+
+export interface ChoiceRequest {
+  prompt: string;
+  options: { id: string; label: string }[];
+}
+
+export type Origin = { kind: string; id?: string; defId?: string };
+
+export interface Ctx {
+  reg: Registry;
+  state: BattleState; // mutable working copy
+  events: GameEvent[];
+}
+
+export interface EffectCtx extends Ctx {
+  source: EntityId;
+  target?: EntityId;
+  origin: Origin;
+  /** Set when this effect was fired by a trigger. */
+  trigger?: GameEvent;
+}
+
+export interface DescribeCtx {
+  reg: Registry;
+  /** Adjust a damage number for previews (statuses etc.). Identity when no preview. */
+  dmg(amount: number): number;
+}
+
+export interface EffectMode {
+  /** Who runs the effects: decides the default target of hostile ops. */
+  source: 'player' | 'enemy' | 'either';
+  /** Whether a primary target (`'target'`) exists here. */
+  hasTarget: boolean;
+}
+
+export interface Validator {
+  reg: Registry;
+  where: string;
+  mode: EffectMode;
+  error(msg: string): void;
+  effects(list: EffectSpec[] | undefined, mode?: EffectMode): void;
+  condition(spec: ConditionSpec | undefined): void;
+}
+
+export interface EffectHandler<P = any> {
+  /** Hostile ops default to the enemy of their source; others default to `self`. */
+  hostile?: boolean | ((p: P, reg: Registry) => boolean);
+  describe?(p: P, d: DescribeCtx): string;
+  validate?(p: P, v: Validator): void;
+  /** Return a request to pause and ask the player. Called only while no choice has been made yet. */
+  needsChoice?(ec: EffectCtx, p: P): ChoiceRequest | null;
+  run(ec: EffectCtx, p: P, choice?: string): void;
+}
+
+export interface ConditionHandler<P = any> {
+  test(ec: EffectCtx, p: P): boolean;
+  describe?(p: P): string;
+  validate?(p: P, v: Validator): void;
+}
+
+// ---------------------------------------------------------------------------
+// Content pack + registry
+// ---------------------------------------------------------------------------
+
+export interface ContentPack {
+  cards?: CardDef[];
+  equipment?: EquipmentDef[];
+  enemies?: EnemyDef[];
+  statuses?: StatusDef[];
+  rewardTables?: RewardTableDef[];
+  keywords?: KeywordDef[];
+  rewardKinds?: RewardKindDef[];
+  effects?: Record<string, EffectHandler>;
+  conditions?: Record<string, ConditionHandler>;
+  intentPickers?: Record<string, IntentPicker>;
+}
+
+export interface Registry {
+  cards: Map<string, CardDef>;
+  equipment: Map<string, EquipmentDef>;
+  enemies: Map<string, EnemyDef>;
+  statuses: Map<string, StatusDef>;
+  rewardTables: Map<string, RewardTableDef>;
+  keywords: Map<string, KeywordDef>;
+  rewardKinds: Map<string, RewardKindDef>;
+  effects: Map<string, EffectHandler>;
+  conditions: Map<string, ConditionHandler>;
+  intentPickers: Map<string, IntentPicker>;
+}
+
+// ---------------------------------------------------------------------------
+// Loadout: what a run carries INTO a battle and takes OUT of it
+// ---------------------------------------------------------------------------
+
+export interface EquipmentLoadout {
+  defId: string;
+  /** 0 or negative. Added to the def's defense. */
+  defenseCounters: number;
+  destroyed: boolean;
+}
+
+export interface Loadout {
+  name: string;
+  maxHp: number;
+  hp: number;
+  /** Cards drawn up to at end of turn (FaB "intellect"). */
+  handSize: number;
+  deck: string[]; // CardDef ids
+  equipment: EquipmentLoadout[];
+}
+
+export type EnemySpawn =
+  | string
+  | { defId: string; maxHp?: number; statuses?: Record<string, number> };
+
+export interface BattleSetup {
+  seed: number;
+  loadout: Loadout;
+  enemies: EnemySpawn[];
+  rewardTable?: string;
+  rules?: Partial<Rules>;
+}
+
+export interface BattleOutcome {
+  result: 'victory' | 'defeat';
+  reason?: string;
+  hp: number;
+  /** Same order as the input loadout. */
+  equipment: EquipmentLoadout[];
+  reward: RewardOption | null;
+  turns: number;
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+export interface CardInstance {
+  id: InstanceId;
+  defId: string;
+}
+
+export interface EquipmentInstance {
+  id: InstanceId;
+  defId: string;
+  defenseCounters: number;
+  destroyed: boolean;
+}
+
+export interface EntityBase {
+  id: EntityId;
+  hp: number;
+  maxHp: number;
+  block: number;
+  statuses: Record<string, number>;
+}
+
+export interface TurnFlags {
+  cardsPlayed: number;
+  attacksPlayed: number;
+  /** key: `${equipmentId}:${abilityIndex}` */
+  abilityUses: Record<string, number>;
+}
+
+export interface PlayerState extends EntityBase {
+  /** Index 0 is the top of the deck. */
+  deck: CardInstance[];
+  hand: CardInstance[];
+  graveyard: CardInstance[];
+  pitch: CardInstance[];
+  arsenal: CardInstance[];
+  banished: CardInstance[];
+  inPlay: CardInstance[];
+  equipment: EquipmentInstance[];
+  ap: number;
+  resources: number;
+  handSize: number;
+  turn: TurnFlags;
+}
+
+export interface EnemyState extends EntityBase {
+  defId: string;
+  name: string;
+  dead: boolean;
+  /** Telegraphed next action (IntentDef id), null when dead. */
+  intent: string | null;
+  intentHistory: string[];
+}
+
+/** The attack currently being defended against. Lives outside `pending` so effects can see/modify it. */
+export interface CombatState {
+  attackerId: EntityId;
+  power: number;
+  /** Max cards (not equipment) that may defend. null = unlimited. */
+  maxCardDefenders: number | null;
+  bonusDefense: number;
+  /** Selected defender ids (cards and equipment). */
+  selected: InstanceId[];
+}
+
+export type PlayRef =
+  | { kind: 'card'; cardId: InstanceId; from: 'hand' | 'arsenal' }
+  | { kind: 'ability'; equipmentId: InstanceId; index: number };
+
+/** What the engine is waiting on. `actor` is who must answer (always the player for now). */
+export type Pending =
+  | { kind: 'main'; actor: Side }
+  | { kind: 'pay'; actor: Side; play: PlayRef; targetId?: EntityId; cost: number; pitched: boolean }
+  | { kind: 'defend'; actor: Side }
+  | { kind: 'arsenal'; actor: Side }
+  | { kind: 'choose'; actor: Side; request: ChoiceRequest }
+  | { kind: 'reward'; actor: Side; options: RewardOption[]; allowSkip: boolean };
+
+export type QueueItem =
+  | {
+      kind: 'effect';
+      effect: EffectSpec;
+      source: EntityId;
+      target?: EntityId;
+      origin: Origin;
+      trigger?: GameEvent;
+      choice?: string;
+    }
+  | { kind: 'finishPlay'; cardId: InstanceId };
+
+export type Phase =
+  | 'start'
+  | 'playerTurnStart' | 'playerMain' | 'playerTurnEnd' | 'playerArsenal' | 'playerCleanup'
+  | 'enemyTurnStart' | 'enemyAct' | 'enemyTurnEnd' | 'enemyCleanup'
+  | 'victory' | 'done';
+
+export interface BattleState {
+  version: 1;
+  seed: number;
+  rng: number;
+  nextId: number;
+  turn: number;
+  phase: Phase;
+  enemyIdx: number;
+  rules: Rules;
+  rewardTable: string;
+  player: PlayerState;
+  enemies: EnemyState[];
+  /** The effect stack. The END of the array is the top. */
+  queue: QueueItem[];
+  pending: Pending | null;
+  /** Decisions interrupted by a nested one (e.g. a reaction played during `defend`). */
+  suspended: { pending: Pending; depth: number }[];
+  combat: CombatState | null;
+  result: 'victory' | 'defeat' | null;
+  endReason: string | null;
+  reward: { offered: RewardOption[]; chosen: RewardOption | null } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Actions: the engine's *input*
+// ---------------------------------------------------------------------------
+
+export type Action =
+  // pending: main (or a reaction window)
+  | { type: 'play'; cardId: InstanceId; from?: 'hand' | 'arsenal'; targetId?: EntityId }
+  | { type: 'activate'; equipmentId: InstanceId; index: number; targetId?: EntityId }
+  | { type: 'endTurn' }
+  // pending: pay
+  | { type: 'pitch'; cardId: InstanceId }
+  | { type: 'cancel' }
+  // pending: defend
+  | { type: 'toggleDefender'; id: InstanceId }
+  | { type: 'confirmDefense' }
+  // pending: arsenal
+  | { type: 'setArsenal'; cardId: InstanceId }
+  | { type: 'skipArsenal' }
+  // pending: choose
+  | { type: 'choose'; optionId: string }
+  // pending: reward
+  | { type: 'pickReward'; index: number }
+  | { type: 'skipReward' };
+
+export interface StepResult {
+  state: BattleState;
+  events: GameEvent[];
+}
+
+export class IllegalActionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IllegalActionError';
+  }
+}
+
+export class ContentError extends Error {
+  constructor(public problems: string[]) {
+    super(`Invalid content (${problems.length} problem${problems.length === 1 ? '' : 's'}):\n - ${problems.join('\n - ')}`);
+    this.name = 'ContentError';
+  }
+}

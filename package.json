@@ -1,0 +1,19 @@
+{
+  "name": "battle-framework",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless single-battle engine for a roguelike deckbuilder: pitch economy, equipment slots, arsenal, telegraphed enemies, post-battle rewards.",
+  "scripts": {
+    "play": "tsx src/cli/play.ts",
+    "auto": "tsx src/cli/play.ts --auto",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
