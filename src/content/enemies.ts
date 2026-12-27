@@ -15,6 +15,16 @@ export const enemies: EnemyDef[] = [
     pattern: { type: 'cycle', order: ['idle'] },
   },
   {
+    // The tutorial enemy: its hits can be absorbed by armor plus one or two cards.
+    id: 'goblin_scout', name: 'Goblin Scout', maxHp: 24,
+    intents: [
+      { id: 'stab', name: 'Stab', actions: [fx.attack(5)] },
+      { id: 'jeer', name: 'Jeer', actions: [fx.status('weak', 1), fx.block(3)] },
+      { id: 'smash', name: 'Smash', actions: [fx.attack(8)] },
+    ],
+    pattern: { type: 'weighted', weights: { stab: 5, jeer: 2, smash: 2 }, maxRepeat: 2 },
+  },
+  {
     id: 'goblin_raider', name: 'Goblin Raider', maxHp: 22,
     intents: [
       { id: 'stab', name: 'Stab', actions: [fx.attack(8)] },

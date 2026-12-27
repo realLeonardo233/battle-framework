@@ -171,6 +171,6 @@ test/         helpers.ts has a tiny content pack with known numbers; use it for 
 ## Know before you build on it
 
 - **The player has no block in the example content.** The engine still supports it (`fx.block` on the player, block from equipment triggers), and enemies use it, but no example card or gear grants it. Mitigation comes from defending with cards and equipment. Dedicated defenders are `Guard` and `Iron Skin`: `playable: cond.never()` cards that can only be pitched or used to defend (the `never` condition is built in). To bring player block back, add cards that use `fx.block`.
-- **Balance is a placeholder.** With the greedy bot, the Lone Goblin falls in ~4 turns and the boss almost never loses (~1% win). Tune it to taste.
+- **Balance is a placeholder.** With the greedy bot, the tutorial Goblin Scout is almost harmless and the boss almost never loses (~1% win). Tune it to taste.
 - **Simplifications by design:** one player, no reaction or priority layer by default, enemy turns are fully scripted (no enemy hand), `rules.maxTurns` (40) ends stalled fights as defeats.
 - **Tests** cover rules, defense, arsenal, enemies, statuses, rewards, choices, reactions, content validation, extensibility, and fuzz runs (288 bot-played battles with invariant checks after every action: card conservation, bounds, JSON round-trip, determinism, and that `legalActions` matches what `apply` accepts).
