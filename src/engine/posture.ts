@@ -4,20 +4,9 @@ import type { EnemyDef, EnemyState, IntentDef, PostureDef, Registry } from './ty
  * refilling) are in ops.ts and battle.ts so that every change emits an event. */
 
 export const DEFAULT_FLINCH = 1;
-export const DEFAULT_BREAK_BOOST = 2;
-
 export const flinchOf = (pd: PostureDef): number => pd.flinch ?? DEFAULT_FLINCH;
-export const boostOf = (pd: PostureDef): number => pd.breakBoost ?? DEFAULT_BREAK_BOOST;
 
 export const intentCost = (it: IntentDef | undefined): number => it?.cost ?? 0;
-
-/**
- * Posture as the enemy will see it when its turn begins. After a break the bar is boosted, and it
- * scales back down in proportion (rounding up, so a nonzero value never becomes 0).
- */
-export function scaledValue(pd: PostureDef | undefined, p: { value: number; boosted: boolean }): number {
-  return p.boosted && pd ? Math.ceil(p.value / boostOf(pd)) : p.value;
-}
 
 /**
  * The intent the enemy will really do: its planned one, or the first rung down its `fallback`
@@ -27,7 +16,7 @@ export function effectiveIntentId(def: EnemyDef | undefined, e: EnemyState): str
   if (!e.intent) return null;
   if (!def || !e.posture) return e.intent;
   const seen = new Set<string>();
-  const have = scaledValue(def.posture, e.posture);
+  const have = e.posture.value;
   let id = e.intent;
   for (;;) {
     const it = def.intents.find((i) => i.id === id);
@@ -52,7 +41,7 @@ export function intentLadder(reg: Registry, e: EnemyState): LadderRung[] {
   const def = reg.enemies.get(e.defId);
   if (!def || !e.posture || !e.intent) return [];
   const now = effectiveIntentId(def, e);
-  const have = scaledValue(def.posture, e.posture);
+  const have = e.posture.value;
   const out: LadderRung[] = [];
   const seen = new Set<string>();
   let id: string | undefined = e.intent;
@@ -66,19 +55,11 @@ export function intentLadder(reg: Registry, e: EnemyState): LadderRung[] {
   return out;
 }
 
-/**
- * While the Posture bar is boosted (x `scale`) each point is worth 1/scale of the damage and the
- * enemy must hold scale x its move's cost: the bar is fatter, but guarding is no stronger, so a
- * recovering enemy is hard to break again without becoming a wall.
- */
-export const absorbPerPoint = (pd: PostureDef, scale: number): number => pd.absorb / scale;
-
 /** How many Posture points the enemy spends guarding one hit (0 = it just takes it). */
-export function guardPoints(pd: PostureDef, p: { posture: number; hp: number; keep: number; damage: number; scale?: number }): number {
+export function guardPoints(pd: PostureDef, p: { posture: number; hp: number; keep: number; damage: number }): number {
   if (p.damage <= 0 || p.posture <= 0) return 0;
-  const scale = p.scale ?? 1;
-  const absorb = absorbPerPoint(pd, scale);
-  const keep = p.keep * scale;
+  const absorb = pd.absorb;
+  const keep = p.keep;
   const need = Math.ceil(p.damage / absorb - 1e-9);
   // 'thrifty' never spends its last point: that would break itself.
   const cap = Math.min(pd.guard === 'thrifty' ? p.posture - 1 : p.posture, need);

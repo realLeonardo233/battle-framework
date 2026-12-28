@@ -90,7 +90,7 @@ function printBoard(engine: Engine, s: BattleState): void {
     if (e.dead) console.log(`  ${e.id} ${e.name}  (defeated)`);
     else if (e.posture) {
       const p = e.posture;
-      const tag = p.broken ? '  [BROKEN: skips its move]' : p.boosted ? '  [recovering, scales back next turn]' : '';
+      const tag = p.broken ? '  [BROKEN: skips its move]' : p.locked ? '  [recovering: Posture locked this turn]' : '';
       const ladder = intentLadder(reg, e)
         .map((r) => `${r.current ? '>' : ' '} ${r.intent.name} (${r.cost > 0 ? `needs ${r.cost}` : 'free'})${r.affordable ? '' : ' x'}`)
         .join('\n        ');

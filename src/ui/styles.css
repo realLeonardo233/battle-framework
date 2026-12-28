@@ -264,8 +264,7 @@ input[type='text'], input:not([type]) { background: var(--panel2); border: 1px s
 .posture-segs { display: inline-flex; gap: 2px; }
 .posture .seg { width: 12px; height: 8px; border-radius: 2px; background: var(--panel2); border: 1px solid #0006; }
 .posture .seg.on { background: #e0b24a; }
-.posture .seg.extra { outline: 1px dashed #e0b24a88; }
-.posture.is-boosted .seg.on { background: #f0d080; }
+.posture.is-locked .seg.on { background: #8aa0b8; }
 .posture.is-broken .seg { background: var(--panel2); }
 .tag { padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; }
 .tag.broken { background: var(--bad); color: #fff; }

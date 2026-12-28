@@ -39,7 +39,7 @@ import {
   pushEffects,
 } from './ops';
 import { nextRandom, shuffleInPlace, weightedIndex } from './rng';
-import { boostOf, effectiveIntentId } from './posture';
+import { effectiveIntentId } from './posture';
 import { fitProblems } from './slots';
 import { expandReward, generateStage, tableStages } from './rewards';
 import {
@@ -163,7 +163,7 @@ export function createBattle(reg: Registry, setup: BattleSetup): StepResult {
       dead: false,
       intent: null,
       intentHistory: [],
-      posture: def.posture ? { value: def.posture.max, max: def.posture.max, boosted: false, broken: false } : null,
+      posture: def.posture ? { value: def.posture.max, max: def.posture.max, locked: false, broken: false } : null,
     });
   });
 
@@ -654,17 +654,8 @@ function advance(c: Ctx): void {
     case 'enemyTurnStart':
       s.enemyIdx = 0;
       emit(c, { type: 'turnStart', side: 'enemy', turn: s.turn });
-      // A boosted (recovering) enemy comes back down to its normal scale in proportion: 12 of 20 becomes 6 of 10.
-      for (const e of s.enemies) {
-        const p = e.posture;
-        const pd = reg.enemies.get(e.defId)?.posture;
-        if (e.dead || !p || !pd || !p.boosted) continue;
-        const scaled = Math.ceil(p.value / boostOf(pd));
-        const delta = scaled - p.value;
-        p.boosted = false;
-        p.value = scaled;
-        emit(c, { type: 'posture', entity: e.id, delta, value: scaled, max: p.max, reason: 'rescale' });
-      }
+      // The recovery window is over: Posture works normally again.
+      for (const e of s.enemies) if (e.posture) e.posture.locked = false;
       s.phase = 'enemyAct';
       return;
 
@@ -701,8 +692,8 @@ function advance(c: Ctx): void {
       decayStatusesAtEndOf(c, 'enemy');
       for (const e of s.enemies) {
         if (e.dead) continue;
-        refillPosture(c, e);
-        setIntent(c, e);
+        if (refillPosture(c, e)) setRecoveryIntent(c, e);
+        else setIntent(c, e);
       }
       s.turn++;
       if (s.turn > s.rules.maxTurns) {
@@ -762,18 +753,31 @@ function pickIntent(c: Ctx, e: EnemyState): string {
   }
 }
 
-/** End of the enemy's turn: back to full. A break instead refills to a boosted amount for one player turn. */
-function refillPosture(c: Ctx, e: EnemyState): void {
+/**
+ * End of the enemy's turn: Posture back to full. After a break it is also LOCKED for the player's
+ * next turn (hits neither drain nor are guarded). Returns true when the enemy is recovering.
+ */
+function refillPosture(c: Ctx, e: EnemyState): boolean {
   const p = e.posture;
-  const pd = c.reg.enemies.get(e.defId)?.posture;
-  if (!p || !pd) return;
+  if (!p) return false;
   const recovering = p.broken;
-  const target = recovering ? p.max * boostOf(pd) : p.max;
-  const delta = target - p.value;
+  const delta = p.max - p.value;
   p.broken = false;
-  p.boosted = recovering;
-  p.value = target;
-  if (delta !== 0) emit(c, { type: 'posture', entity: e.id, delta, value: target, max: target, reason: recovering ? 'recover' : 'refill' });
+  p.locked = recovering;
+  p.value = p.max;
+  if (delta !== 0) emit(c, { type: 'posture', entity: e.id, delta, value: p.max, max: p.max, reason: recovering ? 'recover' : 'refill' });
+  return recovering;
+}
+
+/**
+ * After a break the enemy's next move is its `recovery` intent (default: whatever the pattern
+ * would pick). It is not added to the history, so the pattern carries on where it would have.
+ */
+function setRecoveryIntent(c: Ctx, e: EnemyState): void {
+  const id = c.reg.enemies.get(e.defId)?.posture?.recovery;
+  if (!id) return setIntent(c, e);
+  e.intent = id;
+  emit(c, { type: 'intentSet', enemy: e.id, intent: id });
 }
 
 function setIntent(c: Ctx, e: EnemyState): void {

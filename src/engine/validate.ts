@@ -176,7 +176,7 @@ export function validateRegistry(reg: Registry): string[] {
       if (!int(pd.max) || pd.max < 1) problems.push(`${w}: posture.max must be an integer >= 1`);
       if (!(pd.absorb > 0)) problems.push(`${w}: posture.absorb must be > 0`);
       if (pd.flinch !== undefined && !(pd.flinch >= 0)) problems.push(`${w}: posture.flinch must be >= 0`);
-      if (pd.breakBoost !== undefined && !(pd.breakBoost >= 1)) problems.push(`${w}: posture.breakBoost must be >= 1`);
+      if (pd.recovery !== undefined && !ids.has(pd.recovery)) problems.push(`${w}: posture.recovery references unknown intent '${pd.recovery}'`);
       if (!(typeof pd.guard === 'function' || pd.guard === 'never' || pd.guard === 'greedy' || pd.guard === 'thrifty')) problems.push(`${w}: posture.guard must be 'never', 'greedy', 'thrifty' or a function`);
     }
     for (const it of d.intents) {
@@ -187,7 +187,7 @@ export function validateRegistry(reg: Registry): string[] {
         if (cost > 0 || it.fallback) problems.push(`${iw}: cost/fallback only work on an enemy with 'posture'`);
         continue;
       }
-      if (cost > pd.max * (pd.breakBoost ?? 2)) problems.push(`${iw}: cost ${cost} is more than the enemy can ever have`);
+      if (cost > pd.max) problems.push(`${iw}: cost ${cost} is more than the enemy can ever have`);
       if (cost > 0 && !it.fallback) problems.push(`${iw}: cost > 0 needs a 'fallback' intent for when the enemy cannot pay`);
       if (it.fallback && !ids.has(it.fallback)) problems.push(`${iw}: fallback references unknown intent '${it.fallback}'`);
       // Walk the ladder: it must end in an intent that costs nothing, without looping.

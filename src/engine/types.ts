@@ -106,7 +106,7 @@ export type GameEvent =
   | { type: 'statusChanged'; entity: EntityId; status: string; delta: number; stacks: number }
   | { type: 'intentSet'; enemy: EntityId; intent: string | null }
   | { type: 'enemyActs'; enemy: EntityId; intent: string }
-  /** An enemy's Posture changed. `value`/`max` are after the change (`max` includes a break boost). */
+  /** An enemy's Posture changed. `value`/`max` are after the change (a `recover` refill follows a break and locks Posture). */
   | { type: 'posture'; entity: EntityId; delta: number; value: number; max: number; reason: PostureReason; /** Damage the guard absorbed (reason 'hit'). */ guarded?: number }
   /** Posture hit 0: the enemy's next intent will not happen. */
   | { type: 'postureBroken'; entity: EntityId }
@@ -273,7 +273,7 @@ export interface IntentDef {
   fallback?: string;
 }
 
-export type PostureReason = 'hit' | 'regain' | 'drain' | 'rescale' | 'refill' | 'recover';
+export type PostureReason = 'hit' | 'regain' | 'drain' | 'refill' | 'recover';
 
 /** What a guard decision sees: one hit about to land on the enemy. */
 export interface GuardCtx {
@@ -281,16 +281,17 @@ export interface GuardCtx {
   damage: number;
   hp: number;
   posture: number;
-  /** Posture the enemy needs to hold to keep its current best move (already scaled while boosted). */
+  /** Posture the enemy needs to hold to keep its current best move. */
   keep: number;
-  /** Damage absorbed per Posture point spent right now (already scaled while boosted). */
+  /** Damage absorbed per Posture point spent. */
   absorb: number;
 }
 
 /**
  * Posture is an enemy's stand-in for a hand of cards: it pays for its best moves and for guarding.
  * Every hit drains at least `flinch`; guarding drains more but absorbs damage. At 0 the enemy is
- * broken and loses its next intent, then recovers with its Posture boosted for one player turn.
+ * broken and loses its next intent. Its Posture then refills but is LOCKED for the player's next
+ * turn, and its following move is the weaker `recovery` intent.
  */
 export interface PostureDef {
   max: number;
@@ -307,11 +308,10 @@ export interface PostureDef {
   /** Posture every damaging hit drains, guarding or not. Default 1. */
   flinch?: number;
   /**
-   * After a break, Posture refills to max x this for one player turn, then scales back down in
-   * proportion. While boosted, each point absorbs 1/this as much, so it is harder to break again
-   * but not a wall. Default 2.
+   * The intent id the enemy uses on its first turn after a break (usually a weaker attack; it may
+   * also be a stronger one for a berserker). Default: whatever its pattern picks.
    */
-  breakBoost?: number;
+  recovery?: string;
 }
 
 export type PatternDef =
@@ -613,10 +613,10 @@ export interface EnemyState extends EntityBase {
 
 export interface PostureState {
   value: number;
-  /** Normal maximum (a boosted refill goes up to max x breakBoost). */
+  /** Refills to this at the end of every enemy turn. */
   max: number;
-  /** True from a break until the enemy's next turn begins. */
-  boosted: boolean;
+  /** Recovering after a break: from the refill until the enemy's next turn begins, hits do not move Posture. */
+  locked: boolean;
   /** Posture hit 0 this round: the next intent is lost. */
   broken: boolean;
 }

@@ -7,7 +7,7 @@ const hit = (id: string, power: number, cost: number, fallback?: string): Intent
 const mk = (id: string, posture: PostureDef, o: Partial<EnemyDef> = {}): EnemyDef => ({
   id, name: id, maxHp: 100,
   posture,
-  intents: [hit('big', 10, 4, 'mid'), hit('mid', 5, 2, 'weak'), hit('weak', 1, 0), idle],
+  intents: [hit('big', 10, Math.min(4, posture.max), 'mid'), hit('mid', 5, Math.min(2, posture.max), 'weak'), hit('weak', 1, 0), idle],
   pattern: { type: 'cycle', order: ['big'] },
   ...o,
 });
@@ -21,6 +21,8 @@ const pack: ContentPack = {
     mk('numb', { max: 4, absorb: 3, guard: 'never', flinch: 0 }),
     mk('fnguard', { max: 6, absorb: 1, guard: (g) => (g.damage > 2 ? 2 : 0) }),
     mk('tiny', { max: 2, absorb: 3, guard: 'never' }),
+    mk('guardy', { max: 2, absorb: 3, guard: 'greedy' }),
+    mk('recoverer', { max: 2, absorb: 3, guard: 'never', recovery: 'weak' }, { pattern: { type: 'cycle', order: ['big', 'mid'] } }),
     mk('healer', { max: 4, absorb: 3, guard: 'never' }, {
       intents: [{ id: 'mend', name: 'Mend', actions: [fx.gainPosture(2)] }, idle],
       pattern: { type: 'cycle', order: ['mend'] },
@@ -151,8 +153,8 @@ describe('the ladder', () => {
   });
 
   it('an enemy with too little Posture falls back to the rung it can pay for', () => {
-    let s = fresh('never', ['hit3', 'hit3']); // never: max 3, but 'big' costs 4
-    expect(intentLadder(engine.reg, s.enemies[0]!).find((r) => r.current)?.intent.id).toBe('mid'); // already unaffordable at full
+    let s = fresh('never', ['hit3', 'hit3']); // never: max 3, 'big' costs 3, 'mid' costs 2
+    expect(intentLadder(engine.reg, s.enemies[0]!).find((r) => r.current)?.intent.id).toBe('big'); // affordable at full
     s = hitWith(hitWith(s, 'hit3').state, 'hit3').state; // posture 1
     const r = endTurn(engine, s);
     expect(eventsOf(r.events, 'intentDowngraded')).toEqual([{ type: 'intentDowngraded', enemy: E, from: 'big', to: 'weak' }]);
@@ -213,52 +215,57 @@ describe('breaking', () => {
     expect(endTurn(engine, s).state.enemies[0]!.block).toBe(0);
   });
 
-  it('after a break it recovers to a boosted Posture for one player turn', () => {
+  it('after a break Posture refills to max but is locked for the player turn', () => {
     const { s } = breakIt('tiny', ['hit3', 'hit3']);
     const r = endTurn(engine, s);
-    expect(posture(r.state)).toMatchObject({ value: 4, max: 2, boosted: true, broken: false });
-    expect(eventsOf(r.events, 'posture').at(-1)).toMatchObject({ reason: 'recover', value: 4, max: 4 });
+    expect(posture(r.state)).toMatchObject({ value: 2, max: 2, locked: true, broken: false });
+    expect(eventsOf(r.events, 'posture').at(-1)).toMatchObject({ reason: 'recover', value: 2 });
   });
 
-  it('the boost scales back in proportion when the enemy turn begins', () => {
-    // boosted 4 of 2x. Take 1 off (3 left), at its turn start it becomes ceil(3/2) = 2, then it refills afterwards.
+  it('while locked, hits neither drain nor get guarded, and drainPosture does nothing', () => {
+    let { s } = breakIt('guardy', ['hit3', 'hit3']);
+    s = endTurn(engine, s).state;
+    s = rig(s, { hand: ['hit5', 'jolt'], ap: 9, resources: 9 });
+    const r = hitWith(s, 'hit5');
+    expect(eventsOf(r.events, 'damage')[0]).toMatchObject({ guarded: 0, hpLost: 5 });
+    expect(eventsOf(r.events, 'posture')).toHaveLength(0);
+    const j = play(engine, r.state, 'jolt', { target: E });
+    expect(posture(j.state)).toMatchObject({ value: 2, broken: false });
+  });
+
+  it('the lock lifts when the enemy turn begins, and the next refill is normal', () => {
     let { s } = breakIt('tiny', ['hit3', 'hit3']);
     s = endTurn(engine, s).state;
-    s = rig(s, { hand: ['hit3'], ap: 9 });
-    s = hitWith(s, 'hit3').state;
-    expect(posture(s).value).toBe(3);
+    expect(posture(s).locked).toBe(true);
     const r = endTurn(engine, s);
-    const rescale = eventsOf(r.events, 'posture').find((e) => e.reason === 'rescale');
-    expect(rescale).toMatchObject({ delta: -1, value: 2, max: 2 });
+    expect(posture(r.state)).toMatchObject({ locked: false, value: 2 });
     expect(eventsOf(r.events, 'intentSkipped')).toHaveLength(0);
-    expect(posture(r.state)).toMatchObject({ value: 2, boosted: false });
   });
 
-  it('proportion rounds in the enemy\'s favour, and never turns a nonzero value into 0', () => {
-    let { s } = breakIt('tiny', ['hit3', 'hit3']);
+  it("the first move after a break is the enemy's recovery intent, and the pattern carries on", () => {
+    let { s } = breakIt('recoverer', ['hit3', 'hit3']);
+    const hist = s.enemies[0]!.intentHistory.length;
     s = endTurn(engine, s).state;
-    s = rig(s, { hand: ['hit3', 'hit3', 'hit3'], ap: 9 });
-    s = hitWith(hitWith(hitWith(s, 'hit3').state, 'hit3').state, 'hit3').state; // 4 -> 1
-    expect(posture(s).value).toBe(1);
-    expect(endTurn(engine, s).events.find((e) => e.type === 'posture' && e.reason === 'rescale')).toMatchObject({ value: 1 });
-  });
-
-  it('breaking it again while boosted is possible, and is earned: it needs twice the work', () => {
-    let { s } = breakIt('tiny', ['hit3', 'hit3']);
-    s = endTurn(engine, s).state;
-    s = rig(s, { hand: ['hit3', 'hit3', 'hit3', 'hit3'], ap: 9 });
-    for (let i = 0; i < 3; i++) s = hitWith(s, 'hit3').state;
-    expect(posture(s).broken).toBe(false);
-    s = hitWith(s, 'hit3').state;
-    expect(posture(s)).toMatchObject({ value: 0, broken: true });
+    expect(s.enemies[0]!.intent).toBe('weak');
+    expect(s.enemies[0]!.intentHistory.length).toBe(hist); // the recovery move is not part of the cycle
     const r = endTurn(engine, s);
-    expect(eventsOf(r.events, 'intentSkipped')).toHaveLength(1);
+    expect(eventsOf(r.events, 'enemyActs')[0]).toMatchObject({ intent: 'weak' });
+    expect(r.state.enemies[0]!.intent).toBe('mid'); // the broken 'big' was lost, the cycle moved on
+  });
+
+  it('breaking it again is possible once the lock is over', () => {
+    let { s } = breakIt('tiny', ['hit3', 'hit3']);
+    s = endTurn(engine, s).state;
+    s = endTurn(engine, s).state; // recovery turn passes
+    s = rig(s, { hand: ['hit3', 'hit3'], ap: 9 });
+    s = hitWith(hitWith(s, 'hit3').state, 'hit3').state;
+    expect(posture(s)).toMatchObject({ value: 0, broken: true });
   });
 
   it('a break that is not completed leaves nothing behind', () => {
     const s = fresh('thrifty', ['hit3']);
     const r = endTurn(engine, hitWith(s, 'hit3').state);
-    expect(posture(r.state)).toMatchObject({ broken: false, boosted: false });
+    expect(posture(r.state)).toMatchObject({ broken: false, locked: false });
   });
 });
 

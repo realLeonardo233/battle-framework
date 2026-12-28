@@ -170,7 +170,7 @@ A battle takes a `Loadout` (`hp`, `maxHp`, `handSize`, `deck: string[]`, `equipm
 Enemies have no hand, so Posture gives the player a reason to attack *how* as well as *how much*. Give an enemy `posture: { max, absorb, guard }` and a **ladder** of intents:
 
 ```ts
-posture: { max: 3, absorb: 2, guard: 'thrifty' },   // flinch 1, boost x2 by default
+posture: { max: 3, absorb: 2, guard: 'thrifty' },   // flinch 1; recovery: 'flail' = weak move after a break
 intents: [
   { id: 'smash', cost: 2, fallback: 'stab', actions: [fx.attack(10)] },   // needs 2 Posture
   { id: 'stab',  cost: 1, fallback: 'jeer', actions: [fx.attack(6)] },
@@ -182,7 +182,7 @@ intents: [
 - **Hits drain Posture.** Each player attack drains at least `flinch` (default 1), or more if the enemy guards: a guarded point absorbs `absorb` damage before HP. Order: damage modifiers, Block, guard, HP. Poison and other effect damage never flinch or get guarded.
 - **Guard styles:** `'never'` (only flinches), `'greedy'` (spends all it needs), `'thrifty'` (never dips below the cost of its current move, and never spends its last point), or a function `(ctx) => points`. `minHit` ignores small hits. There is no survival instinct: policy is followed even when the hit would kill.
 - **Break.** Posture reaching 0 breaks the enemy: its *next intent is lost* (not delayed; the cycle advances). Everything else in that turn still happens.
-- **Recovery boost.** After a break, Posture refills to `max x breakBoost` (default 2) for one player turn, but each point absorbs 1/boost as much. At the start of the enemy's own turn it scales back in proportion (ceil), so a half-emptied boosted bar becomes a half-empty normal one. Breaking it again is earned.
+- **Recovery.** At the end of that turn Posture refills to max but is **locked** for your next turn: hits neither drain it nor are guarded (and `drainPosture`/`gainPosture` do nothing), so it is a window for plain damage. The enemy's following move is `posture.recovery` (an intent id, normally a weaker attack; point it at a stronger one for a berserker). It is not part of the pattern, which carries on afterwards. The lock lifts when the enemy's turn begins, so it can be broken again the turn after.
 - **Effects:** `fx.gainPosture(n)` (enemy buffs itself) and `fx.drainPosture(n)` (a card that unbalances, usable for future Pierce or Disrupt cards). `DealDamageOpts.unguardable` skips guarding.
 - **Events:** `posture`, `postureBroken`, `intentSkipped`, `intentDowngraded`. Helpers `intentLadder`, `effectiveIntentId` are exported for UIs.
 

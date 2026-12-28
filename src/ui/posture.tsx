@@ -1,25 +1,23 @@
 import { describeIntentDef, intentLadder, type BattleState, type EnemyState, type Registry } from '../engine';
-import { boostOf } from '../engine/posture';
 import { RichText } from './glossary';
 import { SwordIcon, ShieldIcon, StarIcon } from './icons';
 
-/** Segmented Posture bar. While boosted the bar is wider, with the normal maximum marked. */
+/** Segmented Posture bar, with BROKEN / locked tags. */
 export function PostureBar({ reg, e }: { reg: Registry; e: EnemyState }) {
   const p = e.posture;
   if (!p) return null;
-  const boost = p.boosted ? boostOf(reg.enemies.get(e.defId)!.posture!) : 1;
-  const cap = p.max * boost;
+  const cap = p.max;
   return (
-    <div className={`posture ${p.boosted ? 'is-boosted' : ''} ${p.broken ? 'is-broken' : ''}`} title="Posture: guards against hits. Empty it to break the enemy's next move.">
+    <div className={`posture ${p.locked ? 'is-locked' : ''} ${p.broken ? 'is-broken' : ''}`} title="Posture: guards against hits. Empty it to break the enemy's next move.">
       <span className="posture-label"><RichText reg={reg} text="Posture" /></span>
       <span className="posture-segs">
         {Array.from({ length: cap }, (_, i) => (
-          <span key={i} className={`seg ${i < p.value ? 'on' : ''} ${i >= p.max ? 'extra' : ''}`} />
+          <span key={i} className={`seg ${i < p.value ? 'on' : ''}`} />
         ))}
       </span>
       <span className="posture-num">{p.value}/{cap}</span>
       {p.broken && <span className="tag broken">BROKEN: skips its next move</span>}
-      {!p.broken && p.boosted && <span className="tag recovering">Recovering ×{boost}: scales back next turn</span>}
+      {!p.broken && p.locked && <span className="tag recovering">Recovering: Posture locked this turn</span>}
     </div>
   );
 }

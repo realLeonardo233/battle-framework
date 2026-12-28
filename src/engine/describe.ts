@@ -140,9 +140,9 @@ export function formatEvent(reg: Registry, state: BattleState, e: GameEvent): st
     case 'healed': return `  ${name(e.entity)} heal${e.entity === PLAYER ? '' : 's'} ${e.amount}`;
     case 'statusChanged': return `  ${name(e.entity)}: ${st(e.status)} ${e.delta > 0 ? '+' : ''}${e.delta} (now ${e.stacks})`;
     case 'posture': {
-      if (e.reason === 'refill' || e.reason === 'rescale') return null;
+      if (e.reason === 'refill') return null;
       const who = name(e.entity);
-      const what: Record<string, string> = { hit: e.guarded ? `${who} guards (absorbs ${e.guarded}) and loses Posture` : `${who} is shaken, loses Posture`, regain: `${who} regains Posture`, drain: `${who} loses Posture`, recover: `${who} steadies itself: Posture surges` };
+      const what: Record<string, string> = { hit: e.guarded ? `${who} guards (absorbs ${e.guarded}) and loses Posture` : `${who} is shaken, loses Posture`, regain: `${who} regains Posture`, drain: `${who} loses Posture`, recover: `${who} regains its footing (Posture locked until its turn)` };
       return `  ${what[e.reason] ?? `${who} Posture`} (${e.delta > 0 ? '+' : ''}${e.delta}, now ${e.value})`;
     }
     case 'postureBroken': return `  ${name(e.entity)} is BROKEN! Its next move is lost.`;
