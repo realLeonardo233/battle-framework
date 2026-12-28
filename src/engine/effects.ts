@@ -10,6 +10,7 @@ import { declareAttack } from './combat';
 import {
   addStatus,
   cardDef,
+  changePosture,
   dealDamage,
   drawCards,
   evalCondition,
@@ -95,6 +96,31 @@ export const builtinEffects: Record<string, EffectHandler> = {
     run(ec, p) {
       for (const t of targetsFor(ec, p)) {
         dealDamage(ec, { from: ec.source, to: t, amount: p.amount, kind: 'effect', skipDealt: true, skipTaken: true, ignoreBlock: true });
+      }
+    },
+  },
+
+  /** Give an enemy Posture back (default: the one using it). */
+  gainPosture: {
+    describe: (p) => `Regain ${p.amount} Posture.`,
+    validate: (p, v) => needNumber(p, 'amount', v),
+    run(ec, p) {
+      for (const t of targetsFor(ec, p)) {
+        const e = ec.state.enemies.find((x) => x.id === t);
+        if (e && !e.dead) changePosture(ec, e, p.amount, 'regain');
+      }
+    },
+  },
+
+  /** Knock an enemy's Posture down. Reaching 0 breaks it. */
+  drainPosture: {
+    hostile: true,
+    describe: (p, _d) => `Enemy loses ${p.amount} Posture${whoText(p.to)}.`,
+    validate: (p, v) => needNumber(p, 'amount', v),
+    run(ec, p) {
+      for (const t of targetsFor(ec, p)) {
+        const e = ec.state.enemies.find((x) => x.id === t);
+        if (e && !e.dead) changePosture(ec, e, -p.amount, 'drain');
       }
     },
   },

@@ -170,6 +170,37 @@ export function validateRegistry(reg: Registry): string[] {
     const known = (id: string, what: string) => {
       if (!ids.has(id)) problems.push(`${w}: ${what} references unknown intent '${id}'`);
     };
+    // Posture: definition, then every intent's cost and fallback ladder.
+    const pd = d.posture;
+    if (pd) {
+      if (!int(pd.max) || pd.max < 1) problems.push(`${w}: posture.max must be an integer >= 1`);
+      if (!(pd.absorb > 0)) problems.push(`${w}: posture.absorb must be > 0`);
+      if (pd.flinch !== undefined && !(pd.flinch >= 0)) problems.push(`${w}: posture.flinch must be >= 0`);
+      if (pd.breakBoost !== undefined && !(pd.breakBoost >= 1)) problems.push(`${w}: posture.breakBoost must be >= 1`);
+      if (!(typeof pd.guard === 'function' || pd.guard === 'never' || pd.guard === 'greedy' || pd.guard === 'thrifty')) problems.push(`${w}: posture.guard must be 'never', 'greedy', 'thrifty' or a function`);
+    }
+    for (const it of d.intents) {
+      const iw = `${w}.intents['${it.id}']`;
+      const cost = it.cost ?? 0;
+      if (!int(cost) || cost < 0) problems.push(`${iw}: cost must be an integer >= 0`);
+      if (!pd) {
+        if (cost > 0 || it.fallback) problems.push(`${iw}: cost/fallback only work on an enemy with 'posture'`);
+        continue;
+      }
+      if (cost > pd.max * (pd.breakBoost ?? 2)) problems.push(`${iw}: cost ${cost} is more than the enemy can ever have`);
+      if (cost > 0 && !it.fallback) problems.push(`${iw}: cost > 0 needs a 'fallback' intent for when the enemy cannot pay`);
+      if (it.fallback && !ids.has(it.fallback)) problems.push(`${iw}: fallback references unknown intent '${it.fallback}'`);
+      // Walk the ladder: it must end in an intent that costs nothing, without looping.
+      const seen = new Set<string>();
+      let cur: typeof it | undefined = it;
+      while (cur && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        if (!cur.fallback) break;
+        cur = d.intents.find((x) => x.id === cur?.fallback);
+      }
+      if (cur && seen.has(cur.id) && cur.fallback) problems.push(`${iw}: fallback chain loops`);
+      else if (cur && (cur.cost ?? 0) > 0) problems.push(`${iw}: fallback chain must end in an intent with cost 0`);
+    }
     for (const id of d.opening ?? []) known(id, 'opening');
     const p = d.pattern;
     if (p.type === 'cycle') {

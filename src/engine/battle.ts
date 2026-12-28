@@ -39,6 +39,7 @@ import {
   pushEffects,
 } from './ops';
 import { nextRandom, shuffleInPlace, weightedIndex } from './rng';
+import { boostOf, effectiveIntentId } from './posture';
 import { fitProblems } from './slots';
 import { expandReward, generateStage, tableStages } from './rewards';
 import {
@@ -162,6 +163,7 @@ export function createBattle(reg: Registry, setup: BattleSetup): StepResult {
       dead: false,
       intent: null,
       intentHistory: [],
+      posture: def.posture ? { value: def.posture.max, max: def.posture.max, boosted: false, broken: false } : null,
     });
   });
 
@@ -652,6 +654,17 @@ function advance(c: Ctx): void {
     case 'enemyTurnStart':
       s.enemyIdx = 0;
       emit(c, { type: 'turnStart', side: 'enemy', turn: s.turn });
+      // A boosted (recovering) enemy comes back down to its normal scale in proportion: 12 of 20 becomes 6 of 10.
+      for (const e of s.enemies) {
+        const p = e.posture;
+        const pd = reg.enemies.get(e.defId)?.posture;
+        if (e.dead || !p || !pd || !p.boosted) continue;
+        const scaled = Math.ceil(p.value / boostOf(pd));
+        const delta = scaled - p.value;
+        p.boosted = false;
+        p.value = scaled;
+        emit(c, { type: 'posture', entity: e.id, delta, value: scaled, max: p.max, reason: 'rescale' });
+      }
       s.phase = 'enemyAct';
       return;
 
@@ -665,8 +678,15 @@ function advance(c: Ctx): void {
       s.enemyIdx++;
       e.block = 0;
       const def = reg.enemies.get(e.defId);
-      const intent = def?.intents.find((i) => i.id === e.intent);
-      if (!intent) return;
+      const planned = def?.intents.find((i) => i.id === e.intent);
+      if (!def || !planned) return;
+      // Broken: the intent is lost. Everything else about the turn (block expiry, statuses) still happens.
+      if (e.posture?.broken) {
+        emit(c, { type: 'intentSkipped', enemy: e.id, intent: planned.id });
+        return;
+      }
+      const intent = def.intents.find((i) => i.id === effectiveIntentId(def, e)) ?? planned;
+      if (intent.id !== planned.id) emit(c, { type: 'intentDowngraded', enemy: e.id, from: planned.id, to: intent.id });
       emit(c, { type: 'enemyActs', enemy: e.id, intent: intent.id });
       pushEffects(c, intent.actions, { source: e.id, origin: { kind: 'intent', id: e.id, defId: intent.id } });
       return;
@@ -679,7 +699,11 @@ function advance(c: Ctx): void {
 
     case 'enemyCleanup': {
       decayStatusesAtEndOf(c, 'enemy');
-      for (const e of s.enemies) if (!e.dead) setIntent(c, e);
+      for (const e of s.enemies) {
+        if (e.dead) continue;
+        refillPosture(c, e);
+        setIntent(c, e);
+      }
       s.turn++;
       if (s.turn > s.rules.maxTurns) {
         endBattle(c, 'defeat', 'timeout');
@@ -736,6 +760,20 @@ function pickIntent(c: Ctx, e: EnemyState): string {
       return id;
     }
   }
+}
+
+/** End of the enemy's turn: back to full. A break instead refills to a boosted amount for one player turn. */
+function refillPosture(c: Ctx, e: EnemyState): void {
+  const p = e.posture;
+  const pd = c.reg.enemies.get(e.defId)?.posture;
+  if (!p || !pd) return;
+  const recovering = p.broken;
+  const target = recovering ? p.max * boostOf(pd) : p.max;
+  const delta = target - p.value;
+  p.broken = false;
+  p.boosted = recovering;
+  p.value = target;
+  if (delta !== 0) emit(c, { type: 'posture', entity: e.id, delta, value: target, max: target, reason: recovering ? 'recover' : 'refill' });
 }
 
 function setIntent(c: Ctx, e: EnemyState): void {

@@ -5,6 +5,8 @@ import type { Registry } from '../engine';
 const BUILT_IN: { term: string; text: string }[] = [
   { term: 'Block', text: 'Absorbs damage. Wears off at the start of its owner\'s next turn.' },
   { term: 'Arsenal', text: 'A card kept face up between turns. It can be played or used to defend later.' },
+  { term: 'Posture', text: 'An enemy\'s balance. Every hit costs it at least 1, and it spends more to guard. Lower Posture drops it to weaker moves; at 0 it is Broken.' },
+  { term: 'Broken', text: 'Posture hit 0: the enemy loses its next move (it is not delayed). It then recovers with extra Posture that scales back at the start of its turn.' },
   { term: 'Pitch', text: 'Put a card from your hand at the bottom of your deck to gain resources equal to its pitch value.' },
 ];
 

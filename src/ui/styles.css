@@ -257,3 +257,28 @@ input[type='text'], input:not([type]) { background: var(--panel2); border: 1px s
 .name-pitch-1 { color: #ff7b78; }
 .name-pitch-2 { color: var(--yellow); }
 .name-pitch-3 { color: #6fb0ff; }
+
+/* ---- Posture ---- */
+.posture { margin-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.posture-label { color: var(--muted, #9aa); text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
+.posture-segs { display: inline-flex; gap: 2px; }
+.posture .seg { width: 12px; height: 8px; border-radius: 2px; background: var(--panel2); border: 1px solid #0006; }
+.posture .seg.on { background: #e0b24a; }
+.posture .seg.extra { outline: 1px dashed #e0b24a88; }
+.posture.is-boosted .seg.on { background: #f0d080; }
+.posture.is-broken .seg { background: var(--panel2); }
+.tag { padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+.tag.broken { background: var(--bad); color: #fff; }
+.tag.recovering { background: #e0b24a33; color: #f0d080; }
+.ladder { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.ladder.is-skipped { opacity: .55; }
+.rung { display: flex; gap: 8px; align-items: flex-start; background: var(--panel2); border-radius: 8px; padding: 4px 8px; font-size: 12px; opacity: .6; border-left: 3px solid transparent; }
+.rung.current { opacity: 1; font-size: 13px; border-left-color: #e0b24a; }
+.rung.current.is-attack { border-left-color: var(--bad); }
+.rung.current.is-block { border-left-color: var(--blue); }
+.rung.unaffordable { text-decoration: line-through; opacity: .35; }
+.rung-icon { line-height: 1; margin-top: 1px; }
+.rung.is-attack .rung-icon { color: var(--bad); }
+.rung.is-block .rung-icon { color: var(--blue); }
+.rung-text { flex: 1; }
+.rung-cost { color: #e0b24a; white-space: nowrap; font-size: 11px; }

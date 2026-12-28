@@ -13,6 +13,7 @@ import {
   cardLine,
   equipmentLine,
   describeIntent,
+  intentLadder,
   formatEvent,
   makeRng,
   type Action,
@@ -87,7 +88,14 @@ function printBoard(engine: Engine, s: BattleState): void {
   console.log('Enemies:');
   for (const e of s.enemies) {
     if (e.dead) console.log(`  ${e.id} ${e.name}  (defeated)`);
-    else console.log(`  ${e.id} ${e.name}  HP ${e.hp}/${e.maxHp}  Block ${e.block}${statusText(engine, e.statuses)}\n      next: ${describeIntent(reg, s, e)}`);
+    else if (e.posture) {
+      const p = e.posture;
+      const tag = p.broken ? '  [BROKEN: skips its move]' : p.boosted ? '  [recovering, scales back next turn]' : '';
+      const ladder = intentLadder(reg, e)
+        .map((r) => `${r.current ? '>' : ' '} ${r.intent.name} (${r.cost > 0 ? `needs ${r.cost}` : 'free'})${r.affordable ? '' : ' x'}`)
+        .join('\n        ');
+      console.log(`  ${e.id} ${e.name}  HP ${e.hp}/${e.maxHp}  Block ${e.block}  Posture ${p.value}/${p.max}${tag}${statusText(engine, e.statuses)}\n      next: ${describeIntent(reg, s, e)}\n      ladder:\n        ${ladder}`);
+    } else console.log(`  ${e.id} ${e.name}  HP ${e.hp}/${e.maxHp}  Block ${e.block}${statusText(engine, e.statuses)}\n      next: ${describeIntent(reg, s, e)}`);
   }
   if (s.combat) {
     const sel = s.combat.selected.reduce((n, id) => {

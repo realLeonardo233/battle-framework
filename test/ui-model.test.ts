@@ -95,7 +95,7 @@ describe('ui model: playback plan', () => {
   });
 
   it('every paced event type has a sensible delay and unlisted ones are skipped', () => {
-    expect(basePace({ type: 'damage', from: 'e1', to: 'player', kind: 'attack', amount: 1, reduced: 0, blocked: 0, hpLost: 1 })).toBeGreaterThan(0);
+    expect(basePace({ type: 'damage', from: 'e1', to: 'player', kind: 'attack', amount: 1, reduced: 0, blocked: 0, guarded: 0, hpLost: 1 })).toBeGreaterThan(0);
     expect(basePace({ type: 'cardMoved', card: 'c1', defId: 'x', from: 'deck', to: 'hand', reason: 'draw' })).toBe(0);
   });
 });
@@ -104,7 +104,7 @@ describe('ui model: floating numbers and display helpers', () => {
   const { state } = startBattle(engine, { enemies: ['hitter'] });
 
   it('damage shows HP lost, or Blocked when nothing got through', () => {
-    const base = { type: 'damage' as const, from: 'e1', to: 'player', kind: 'attack' as const, amount: 6, reduced: 0, blocked: 0 };
+    const base = { type: 'damage' as const, from: 'e1', to: 'player', kind: 'attack' as const, amount: 6, reduced: 0, blocked: 0, guarded: 0 };
     expect(popupsFor(engine.reg, state, { ...base, hpLost: 4 })).toEqual([{ target: 'player', text: '-4', tone: 'damage' }]);
     expect(popupsFor(engine.reg, state, { ...base, hpLost: 0 })).toEqual([{ target: 'player', text: 'Blocked', tone: 'block' }]);
   });
@@ -123,8 +123,8 @@ describe('ui model: floating numbers and display helpers', () => {
 
   it('damagedEntities lists who actually lost HP', () => {
     expect(damagedEntities([
-      { type: 'damage', from: 'e1', to: 'player', kind: 'attack', amount: 5, reduced: 0, blocked: 5, hpLost: 0 },
-      { type: 'damage', from: 'player', to: 'e1', kind: 'attack', amount: 5, reduced: 0, blocked: 0, hpLost: 5 },
+      { type: 'damage', from: 'e1', to: 'player', kind: 'attack', amount: 5, reduced: 0, blocked: 5, guarded: 0, hpLost: 0 },
+      { type: 'damage', from: 'player', to: 'e1', kind: 'attack', amount: 5, reduced: 0, blocked: 0, guarded: 0, hpLost: 5 },
     ])).toEqual(['e1']);
   });
 

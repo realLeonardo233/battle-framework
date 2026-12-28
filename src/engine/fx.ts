@@ -22,6 +22,11 @@ export const fx = {
   /** Lose HP directly (ignores block and damage modifiers). */
   loseHp: (amount: Amount, to?: TargetSel): EffectSpec => compact({ op: 'loseHp', amount, to }),
 
+  /** Give an enemy Posture back (enemy intents: use on itself). */
+  gainPosture: (amount: number, to?: TargetSel): EffectSpec => compact({ op: 'gainPosture', amount, to }),
+  /** Knock Posture off an enemy; at 0 it breaks and loses its next intent. */
+  drainPosture: (amount: number, to?: TargetSel): EffectSpec => compact({ op: 'drainPosture', amount, to }),
+
   draw: (count: number): EffectSpec => ({ op: 'draw', count }),
   /** Player chooses which card, unless `random`. */
   discard: (count = 1, o: { random?: boolean } = {}): EffectSpec => compact({ op: 'discard', count, random: o.random }),

@@ -46,6 +46,8 @@ export function basePace(e: GameEvent): number {
     case 'blockGained': case 'healed': case 'statusChanged': return 380;
     case 'equipmentBroken': case 'entityDied': return 500;
     case 'turnStart': return 450;
+    case 'postureBroken': return 700;
+    case 'intentSkipped': case 'intentDowngraded': return 500;
     case 'cardPlayed': case 'abilityActivated': return 300;
     default: return 0;
   }
@@ -99,6 +101,18 @@ export function popupsFor(reg: Registry, state: BattleState, e: GameEvent): Omit
     case 'damage':
       if (e.hpLost > 0) return [{ target: e.to, text: `-${e.hpLost}`, tone: 'damage' }];
       return e.amount > 0 ? [{ target: e.to, text: 'Blocked', tone: 'block' }] : [];
+    case 'posture': {
+      if (e.reason === 'hit') return e.guarded ? [{ target: e.entity, text: `Guard −${-e.delta}`, tone: 'block' as Tone }] : [];
+      if (e.reason === 'regain' && e.delta > 0) return [{ target: e.entity, text: `+${e.delta} Posture`, tone: 'buff' as Tone }];
+      if (e.reason === 'drain') return [{ target: e.entity, text: `${e.delta} Posture`, tone: 'debuff' as Tone }];
+      return [];
+    }
+    case 'postureBroken':
+      return [{ target: e.entity, text: 'BROKEN!', tone: 'debuff' }];
+    case 'intentSkipped':
+      return [{ target: e.enemy, text: 'Off balance', tone: 'info' }];
+    case 'intentDowngraded':
+      return [{ target: e.enemy, text: 'Weakened move', tone: 'info' }];
     case 'healed':
       return e.amount > 0 ? [{ target: e.entity, text: `+${e.amount}`, tone: 'heal' }] : [];
     case 'blockGained':

@@ -14,6 +14,7 @@ import {
   type EnemyState,
   type EquipmentDef,
   type GameEvent,
+  type IntentDef,
   type Registry,
 } from './types';
 
@@ -89,6 +90,11 @@ export function describeIntent(reg: Registry, state: BattleState, enemy: EnemySt
   const def = reg.enemies.get(enemy.defId);
   const intent = def?.intents.find((i) => i.id === enemy.intent);
   if (!intent) return enemy.intent;
+  return describeIntentDef(reg, state, enemy, intent);
+}
+
+/** Same for any intent of this enemy (a rung of its ladder). */
+export function describeIntentDef(reg: Registry, state: BattleState, enemy: EnemyState, intent: IntentDef): string {
   const c: Ctx = { reg, state, events: [] };
   const dmg = (n: number) => modifiedDealt(c, n, { from: enemy.id, to: PLAYER, kind: 'attack' });
   return `${intent.name}: ${describeEffects(reg, intent.actions, dmg)}`;
@@ -127,11 +133,25 @@ export function formatEvent(reg: Registry, state: BattleState, e: GameEvent): st
       const notes: string[] = [];
       if (e.reduced) notes.push(`${e.reduced} defended`);
       if (e.blocked) notes.push(`${e.blocked} blocked`);
+      if (e.guarded) notes.push(`${e.guarded} guarded`);
       return `  ${parts[0]}${notes.length ? ` (${notes.join(', ')})` : ''}`;
     }
     case 'blockGained': return `  ${name(e.entity)} gain${e.entity === PLAYER ? '' : 's'} ${e.amount} block`;
     case 'healed': return `  ${name(e.entity)} heal${e.entity === PLAYER ? '' : 's'} ${e.amount}`;
     case 'statusChanged': return `  ${name(e.entity)}: ${st(e.status)} ${e.delta > 0 ? '+' : ''}${e.delta} (now ${e.stacks})`;
+    case 'posture': {
+      if (e.reason === 'refill' || e.reason === 'rescale') return null;
+      const who = name(e.entity);
+      const what: Record<string, string> = { hit: e.guarded ? `${who} guards (absorbs ${e.guarded}) and loses Posture` : `${who} is shaken, loses Posture`, regain: `${who} regains Posture`, drain: `${who} loses Posture`, recover: `${who} steadies itself: Posture surges` };
+      return `  ${what[e.reason] ?? `${who} Posture`} (${e.delta > 0 ? '+' : ''}${e.delta}, now ${e.value})`;
+    }
+    case 'postureBroken': return `  ${name(e.entity)} is BROKEN! Its next move is lost.`;
+    case 'intentSkipped': return `${name(e.enemy)} is off balance and does nothing.`;
+    case 'intentDowngraded': {
+      const ed = reg.enemies.get(state.enemies.find((x) => x.id === e.enemy)?.defId ?? '');
+      const n = (id: string) => ed?.intents.find((i) => i.id === id)?.name ?? id;
+      return `  ${name(e.enemy)} lacks the Posture for ${n(e.from)}, uses ${n(e.to)} instead`;
+    }
     case 'enemyActs': return `${name(e.enemy)} uses ${reg.enemies.get(state.enemies.find((x) => x.id === e.enemy)?.defId ?? '')?.intents.find((i) => i.id === e.intent)?.name ?? e.intent}`;
     case 'attackDeclared': return `  ${name(e.attacker)} attacks for ${e.power}`;
     case 'defenseCommitted': return e.total > 0 ? `  you defend with ${e.total} total defense` : null;

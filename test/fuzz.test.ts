@@ -20,6 +20,11 @@ function checkInvariants(s: BattleState, deckSize: number, label: string): void 
     expect(e.hp, label).toBeGreaterThanOrEqual(0);
     expect(e.hp, label).toBeLessThanOrEqual(e.maxHp);
     expect(e.block, label).toBeGreaterThanOrEqual(0);
+    if (e.posture) {
+      expect(e.posture.value, `${label}: posture`).toBeGreaterThanOrEqual(0);
+      expect(e.posture.value, `${label}: posture cap`).toBeLessThanOrEqual(e.posture.max * (e.posture.boosted ? 8 : 1));
+      if (e.posture.broken) expect(e.posture.value, `${label}: broken means empty`).toBe(0);
+    }
     if (e.dead) expect(e.hp, label).toBe(0);
     for (const n of Object.values(e.statuses)) expect(n, label).toBeGreaterThan(0);
   }

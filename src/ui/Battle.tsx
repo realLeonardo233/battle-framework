@@ -4,6 +4,7 @@ import { SkullIcon, SwordIcon, ShieldIcon, StarIcon } from './icons';
 import { activationsFor, canPitch, canSetArsenal, canToggleDefender, has, playsFor, previewDefense, sortedForPile } from './model';
 import { CardView, EquipmentView, HpBar, StatusChips, type CardMode } from './parts';
 import { RichText } from './glossary';
+import { Ladder, PostureBar } from './posture';
 import { RewardScreen } from './Rewards';
 import { useBattle } from './useBattle';
 
@@ -152,7 +153,9 @@ export function Battle({ engine, setup, title, onLeave }: Props) {
                   <h2>{e.dead ? <SkullIcon /> : null} {e.name}</h2>
                   <HpBar hp={e.hp} maxHp={e.maxHp} block={e.block} />
                   <StatusChips reg={reg} statuses={e.statuses} />
-                  {!e.dead && (
+                  {!e.dead && <PostureBar reg={reg} e={e} />}
+                  {!e.dead && e.posture && <Ladder reg={reg} s={s} e={e} />}
+                  {!e.dead && !e.posture && (
                     <div className={`intent ${attacks ? 'is-attack' : blocks ? 'is-block' : ''}`} title="What it will do on its turn">
                       <span className="intent-icon"><Icon /></span>
                       <span className="intent-text"><RichText reg={reg} text={describeIntent(reg, s, e).replace(/:\s*$/, "")} /></span>

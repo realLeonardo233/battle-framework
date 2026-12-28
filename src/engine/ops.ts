@@ -6,6 +6,7 @@
  * effects on the stack, so any op can cause reactions without special casing.
  * ============================================================================= */
 
+import { absorbPerPoint, boostOf, effectiveIntentId, flinchOf, guardPoints, intentCost } from './posture';
 import { nextRandom, randomPick, shuffleInPlace } from './rng';
 import {
   PLAYER,
@@ -27,6 +28,7 @@ import {
   type MoveReason,
   type Origin,
   type PlayerState,
+  type PostureReason,
   type Side,
   type QueueItem,
   type Registry,
@@ -350,6 +352,8 @@ export function modifiedDealt(c: Ctx, amount: number, info: DamageInfo): number 
 }
 
 export interface DealDamageOpts {
+  /** Posture cannot guard this hit (it still flinches). */
+  unguardable?: boolean;
   from: EntityId;
   to: EntityId;
   amount: number;
@@ -374,11 +378,47 @@ export function dealDamage(c: Ctx, o: DealDamageOpts): number {
   const target = getEntity(c.state, o.to);
   const blocked = o.ignoreBlock ? 0 : Math.min(target.block, amount);
   target.block -= blocked;
-  const hpLost = Math.min(target.hp, amount - blocked);
+  const guarded = o.to === PLAYER ? 0 : postureHit(c, target as EnemyState, o, amount, amount - blocked);
+  const hpLost = Math.min(target.hp, amount - blocked - guarded);
   target.hp -= hpLost;
-  emit(c, { type: 'damage', from: o.from, to: o.to, kind: o.kind, amount, reduced, blocked, hpLost });
+  emit(c, { type: 'damage', from: o.from, to: o.to, kind: o.kind, amount, reduced, blocked, guarded, hpLost });
   if (target.hp <= 0) markDead(c, o.to);
   return hpLost;
+}
+
+/**
+ * A hit from the player lands on an enemy with Posture. It drains at least `flinch`, more if the
+ * enemy chooses to guard (each point spent absorbs `absorb` damage). Returns the damage absorbed.
+ * Only direct attacks count: poison and other `effect` damage does not shake an enemy.
+ */
+function postureHit(c: Ctx, e: EnemyState, o: DealDamageOpts, amount: number, remaining: number): number {
+  const p = e.posture;
+  const def = c.reg.enemies.get(e.defId);
+  const pd = def?.posture;
+  if (!p || !pd || o.kind !== 'attack' || o.from !== PLAYER || amount <= 0 || p.value <= 0) return 0;
+  const effective = def.intents.find((i) => i.id === effectiveIntentId(def, e));
+  const scale = p.boosted ? boostOf(pd) : 1;
+  const points = o.unguardable ? 0 : guardPoints(pd, { posture: p.value, hp: e.hp, keep: intentCost(effective), damage: remaining, scale });
+  const guarded = Math.min(remaining, Math.floor(points * absorbPerPoint(pd, scale) + 1e-9));
+  changePosture(c, e, -Math.max(flinchOf(pd), points), 'hit', guarded);
+  return guarded;
+}
+
+/** Change an enemy's Posture, clamped to [0, cap], emit it, and break the enemy if it reaches 0. */
+export function changePosture(c: Ctx, e: EnemyState, delta: number, reason: PostureReason, guarded?: number): void {
+  const p = e.posture;
+  const pd = c.reg.enemies.get(e.defId)?.posture;
+  if (!p || !pd) return;
+  const cap = p.max * (p.boosted ? boostOf(pd) : 1);
+  const next = Math.max(0, Math.min(cap, p.value + delta));
+  const change = next - p.value;
+  if (change === 0 && !guarded) return;
+  p.value = next;
+  emit(c, { type: 'posture', entity: e.id, delta: change, value: next, max: cap, reason, ...(guarded ? { guarded } : {}) });
+  if (next === 0 && change < 0 && !p.broken) {
+    p.broken = true;
+    emit(c, { type: 'postureBroken', entity: e.id });
+  }
 }
 
 function markDead(c: Ctx, id: EntityId): void {

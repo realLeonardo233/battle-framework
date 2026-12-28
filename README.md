@@ -165,6 +165,27 @@ Keys: `E` end turn, `Enter` confirm defense, `Esc` cancel, `Space` skip the repl
 
 A battle takes a `Loadout` (`hp`, `maxHp`, `handSize`, `deck: string[]`, `equipment[]`) and returns a `BattleOutcome`. `engine.applyOutcome(loadout, outcome)` returns a **new** loadout with HP, equipment wear and the chosen reward folded in, and never edits the old one. Map, shops and events (your run layer) only ever touch the `Loadout`; the battle code does not need to know they exist.
 
+## Posture: the enemy's stand-in for a hand of cards
+
+Enemies have no hand, so Posture gives the player a reason to attack *how* as well as *how much*. Give an enemy `posture: { max, absorb, guard }` and a **ladder** of intents:
+
+```ts
+posture: { max: 3, absorb: 2, guard: 'thrifty' },   // flinch 1, boost x2 by default
+intents: [
+  { id: 'smash', cost: 2, fallback: 'stab', actions: [fx.attack(10)] },   // needs 2 Posture
+  { id: 'stab',  cost: 1, fallback: 'jeer', actions: [fx.attack(6)] },
+  { id: 'jeer',  actions: [fx.applyStatus('weak', 1)] },                   // free: the bottom rung
+]
+```
+
+- **Cost is a threshold, not spent.** At the start of its move the enemy does the best rung of the chain it can afford (`intentDowngraded` event). The chain must end at cost 0.
+- **Hits drain Posture.** Each player attack drains at least `flinch` (default 1), or more if the enemy guards: a guarded point absorbs `absorb` damage before HP. Order: damage modifiers, Block, guard, HP. Poison and other effect damage never flinch or get guarded.
+- **Guard styles:** `'never'` (only flinches), `'greedy'` (spends all it needs), `'thrifty'` (never dips below the cost of its current move, and never spends its last point), or a function `(ctx) => points`. `minHit` ignores small hits. There is no survival instinct: policy is followed even when the hit would kill.
+- **Break.** Posture reaching 0 breaks the enemy: its *next intent is lost* (not delayed; the cycle advances). Everything else in that turn still happens.
+- **Recovery boost.** After a break, Posture refills to `max x breakBoost` (default 2) for one player turn, but each point absorbs 1/boost as much. At the start of the enemy's own turn it scales back in proportion (ceil), so a half-emptied boosted bar becomes a half-empty normal one. Breaking it again is earned.
+- **Effects:** `fx.gainPosture(n)` (enemy buffs itself) and `fx.drainPosture(n)` (a card that unbalances, usable for future Pierce or Disrupt cards). `DealDamageOpts.unguardable` skips guarding.
+- **Events:** `posture`, `postureBroken`, `intentSkipped`, `intentDowngraded`. Helpers `intentLadder`, `effectiveIntentId` are exported for UIs.
+
 ## Bringing back reactions and priority
 
 The layer is cut down but not removed.
