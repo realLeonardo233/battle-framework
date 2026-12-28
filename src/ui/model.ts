@@ -3,7 +3,7 @@
  * The UI never decides what is legal. It asks the engine (`legalActions`) and only maps the answers
  * onto things on screen.
  */
-import type { Action, BattleState, Engine, Frame, GameEvent, Registry } from '../engine';
+import type { Action, BattleState, Engine, EquipmentLoadout, Frame, GameEvent, Registry } from '../engine';
 
 type Play = Extract<Action, { type: 'play' }>;
 type Activate = Extract<Action, { type: 'activate' }>;
@@ -143,4 +143,49 @@ export function sortedForPile(reg: Registry, ids: { id: string; defId: string }[
 /** Current defense of a piece of equipment (matches the engine: base + wear, never below 0). */
 export function equipmentDefense(reg: Registry, defId: string, defenseCounters: number): number {
   return Math.max(0, (reg.equipment.get(defId)?.defense ?? 0) + defenseCounters);
+}
+
+// ---------------------------------------------------------------------------
+// Equipment zones (paper-doll layout)
+// ---------------------------------------------------------------------------
+
+export interface ZoneCell {
+  /** Zone name, e.g. 'weapon'. */
+  zone: string;
+  /** Which of the zones with this name this is (0 = first weapon zone). */
+  n: number;
+  /** The item filling this zone, if any. */
+  item: EquipmentLoadout | null;
+  /** True when this zone is only the second half of a multi-zone item (a two-hander) shown elsewhere. */
+  linked: boolean;
+  /** Index into the loadout's equipment list, for editing. */
+  index: number | null;
+}
+
+/**
+ * Lay worn equipment out over the rule set's zones: each item takes the first free zone of every name
+ * it lists, so a two-hander fills both weapon zones (the second is `linked` to the first).
+ * Items that fit nowhere (an invalid loadout) are simply not shown.
+ */
+export function zoneLayout(reg: Registry, zones: string[], worn: EquipmentLoadout[]): ZoneCell[] {
+  const seen = new Map<string, number>();
+  const cells: ZoneCell[] = zones.map((zone) => {
+    const n = seen.get(zone) ?? 0;
+    seen.set(zone, n + 1);
+    return { zone, n, item: null, linked: false, index: null };
+  });
+  worn.forEach((item, index) => {
+    const def = reg.equipment.get(item.defId);
+    if (!def) return;
+    let first = true;
+    for (const slot of def.slots) {
+      const cell = cells.find((c) => c.zone === slot && c.item === null);
+      if (!cell) continue;
+      cell.item = item;
+      cell.index = index;
+      cell.linked = !first;
+      first = false;
+    }
+  });
+  return cells;
 }

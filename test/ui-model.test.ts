@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { actionKey } from '../src/engine';
-import { basePace, damagedEntities, equipmentDefense, planPlayback, playsFor, popupsFor, previewDefense, sortedForPile, activationsFor, canPitch } from '../src/ui/model';
+import { actionKey, defaultRules } from '../src/engine';
+import { zoneLayout, basePace, damagedEntities, equipmentDefense, planPlayback, playsFor, popupsFor, previewDefense, sortedForPile, activationsFor, canPitch } from '../src/ui/model';
 import { idOf, play, rig, startBattle, testEngine } from './helpers';
 
 const engine = testEngine();
@@ -143,5 +143,25 @@ describe('ui model: floating numbers and display helpers', () => {
 
   it('actionKey is stable (used to match what the UI clicks against what the engine lists)', () => {
     expect(actionKey({ type: 'pitch', cardId: 'c1' })).toBe(actionKey({ type: 'pitch', cardId: 'c1' }));
+  });
+});
+
+describe('ui model: equipment zone layout', () => {
+  const worn = (...ids: string[]) => ids.map((defId) => ({ defId, defenseCounters: 0, destroyed: false }));
+  const where = (ids: string[]) => zoneLayout(engine.reg, defaultRules.slots, worn(...ids)).filter((c) => c.zone === 'weapon').map((c) => (c.item ? `${c.item.defId}${c.linked ? '*' : ''}` : '-'));
+
+  it('puts one-handers into the two weapon zones in order', () => {
+    expect(where([])).toEqual(['-', '-']);
+    expect(where(['sword'])).toEqual(['sword', '-']);
+    expect(where(['sword', 'shield'])).toEqual(['sword', 'shield']);
+  });
+  it('a two-hander fills both weapon zones, the second marked as linked', () => {
+    expect(where(['hammer'])).toEqual(['hammer', 'hammer*']);
+  });
+  it('body zones get their own item, empty zones stay empty, and the cell remembers its loadout index', () => {
+    const cells = zoneLayout(engine.reg, defaultRules.slots, worn('helm', 'plate'));
+    const by = (z: string) => cells.find((c) => c.zone === z)!;
+    expect([by('head').item?.defId, by('chest').item?.defId, by('legs').item]).toEqual(['helm', 'plate', null]);
+    expect(by('chest').index).toBe(1);
   });
 });

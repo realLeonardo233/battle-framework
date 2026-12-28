@@ -92,9 +92,9 @@ Patterns: `cycle` (fixed order, optional `opening`), `weighted` (with `maxRepeat
 **What happens to gear:** equipping something into an occupied slot permanently discards the old item (there is no inventory). Gear that wears out is marked `destroyed`: it stays in the loadout, occupying its slot and doing nothing, until a new item in that slot replaces it. `applyOutcome` carries wear between battles, and `describeEquipment(reg, def, instance)` shows current (worn) defense.
 
 ```ts
-{ id: 'buckler', name: 'Buckler', slots: ['offhand'], defense: 2, wear: 'counter' }
+{ id: 'buckler', name: 'Buckler', slots: ['weapon'], subtype: 'offhand', defense: 2, wear: 'counter' }
 ```
-`slots` lists every slot it fills (a two-hander lists two). Defending with it wears it (`counter`, default: loses 1 defense each use; `breakOnBlock`; `none`). `abilities` add activated weapon attacks (`perTurn` limits), and `triggers` react to events. Slot names live in `rules.slots`.
+`slots` lists every zone it fills, one entry per zone. There are two `weapon` zones (`rules.slots` may repeat a name), so a one-hander lists `['weapon']` and a two-hander `['weapon', 'weapon']`. `subtype` plus `rules.subtypeLimits` caps a kind of item (`offhand: 1` means one shield or buckler, never two). When a new item does not fit, the reward screen asks what to replace if there is more than one way to make room (`equipPlans`). Defending with it wears it (`counter`, default: loses 1 defense each use; `breakOnBlock`; `none`). `abilities` add activated weapon attacks (`perTurn` limits), and `triggers` react to events. Slot names live in `rules.slots`.
 
 ### A status
 ```ts

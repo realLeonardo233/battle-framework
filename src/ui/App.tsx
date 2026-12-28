@@ -96,7 +96,7 @@ export function App() {
       {active ? (
         <Battle key={active.key} engine={engine} setup={active.setup} title={active.title} onLeave={leave} />
       ) : (
-        <Menu engine={engine} loadout={loadout} onStart={start} onRest={() => update({ ...loadout, hp: loadout.maxHp })} onReset={() => update(starterLoadout())} />
+        <Menu engine={engine} loadout={loadout} onStart={start} onRest={() => update({ ...loadout, hp: loadout.maxHp })} onReset={() => update(starterLoadout())} onEdit={update} />
       )}
       <TipLayer />
     </>

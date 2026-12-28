@@ -39,8 +39,10 @@ import {
   pushEffects,
 } from './ops';
 import { nextRandom, shuffleInPlace, weightedIndex } from './rng';
+import { fitProblems } from './slots';
 import { expandReward, generateStage, tableStages } from './rewards';
 import {
+  type EquipmentDef,
   IllegalActionError,
   PLAYER,
   defaultRules,
@@ -77,7 +79,7 @@ export function validateLoadout(reg: Registry, l: Loadout, rules: Rules): void {
   if (!(l.hp > 0) || l.hp > l.maxHp) errs.push('hp must be between 1 and maxHp');
   if (!(l.handSize >= 0)) errs.push('handSize must be >= 0');
   for (const id of l.deck) if (!reg.cards.has(id)) errs.push(`unknown card '${id}' in deck`);
-  const used = new Map<string, string>();
+  const worn: EquipmentDef[] = [];
   for (const eq of l.equipment) {
     const def = reg.equipment.get(eq.defId);
     if (!def) {
@@ -85,13 +87,9 @@ export function validateLoadout(reg: Registry, l: Loadout, rules: Rules): void {
       continue;
     }
     if (eq.destroyed) continue;
-    for (const slot of def.slots) {
-      if (!rules.slots.includes(slot)) errs.push(`equipment '${def.id}' uses unknown slot '${slot}'`);
-      const other = used.get(slot);
-      if (other) errs.push(`slot '${slot}' used by both '${other}' and '${def.id}'`);
-      used.set(slot, def.id);
-    }
+    worn.push(def);
   }
+  errs.push(...fitProblems(worn, rules));
   if (errs.length) throw new Error(`Invalid loadout:\n - ${errs.join('\n - ')}`);
 }
 

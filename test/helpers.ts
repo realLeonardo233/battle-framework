@@ -69,13 +69,13 @@ export const testCards: CardDef[] = [
 export const testEquipment: EquipmentDef[] = [
   { id: 'helm', name: 'helm', slots: ['head'], defense: 2 },
   { id: 'plate', name: 'plate', slots: ['chest'], defense: 1, wear: 'breakOnBlock' },
-  { id: 'shield', name: 'shield', slots: ['offhand'], defense: 3, wear: 'none', rarity: 'common' },
+  { id: 'shield', name: 'shield', slots: ['weapon'], subtype: 'offhand', defense: 3, wear: 'none', rarity: 'common' },
   {
     id: 'sword', name: 'sword', slots: ['weapon'], rarity: 'common',
     abilities: [{ name: 'Slash', cost: 0, ap: 1, targeting: 'enemy', perTurn: 1, effects: [fx.damage(2)] }],
   },
   {
-    id: 'hammer', name: 'hammer', slots: ['weapon', 'offhand'], rarity: 'rare',
+    id: 'hammer', name: 'hammer', slots: ['weapon', 'weapon'], rarity: 'rare',
     abilities: [{ name: 'Smash', cost: 0, ap: 1, targeting: 'enemy', effects: [fx.damage(7)] }],
   },
   {

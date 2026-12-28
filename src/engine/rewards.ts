@@ -9,6 +9,8 @@
 
 import { cardLine, equipmentLine } from './describe';
 import { randomPick, weightedIndex } from './rng';
+import { equipPlans } from './slots';
+import { defaultRules } from './types';
 import type {
   BattleOutcome,
   Ctx,
@@ -18,6 +20,7 @@ import type {
   RewardEntry,
   RewardStageDef,
   RewardKindDef,
+  Rules,
   RewardOption,
   RewardTableDef,
   Rarity,
@@ -37,16 +40,27 @@ function passes(
   return true;
 }
 
-/** Add a piece of equipment, replacing anything that shares a slot with it. */
-export function equipOrReplace(loadout: Loadout, defId: string, reg: Registry): Loadout {
+/**
+ * Add a piece of equipment, discarding what is in the way. `drop` lists the def ids to discard
+ * (the player's choice, see the equipment reward's follow-up screen). Without it, the first
+ * workable plan is used: fewest items, and a destroyed one before a working one.
+ */
+export function equipOrReplace(loadout: Loadout, defId: string, reg: Registry, rules: Rules = defaultRules, drop?: string[]): Loadout {
   const def = reg.equipment.get(defId);
   if (!def) throw new Error(`Unknown equipment ${defId}`);
-  const keep = loadout.equipment.filter((e) => {
-    const other = reg.equipment.get(e.defId);
-    return !other || !other.slots.some((s) => def.slots.includes(s));
-  });
+  const plan = drop ?? equipPlans(reg, rules, loadout.equipment, def)[0] ?? [];
+  const left = [...plan];
+  const keep = [...loadout.equipment];
+  for (const id of left) {
+    // Prefer discarding a destroyed copy.
+    const i = keep.findIndex((e) => e.defId === id && e.destroyed);
+    const j = i >= 0 ? i : keep.findIndex((e) => e.defId === id);
+    if (j >= 0) keep.splice(j, 1);
+  }
   return { ...loadout, equipment: [...keep, { defId, defenseCounters: 0, destroyed: false }] };
 }
+
+const names = (reg: Registry, ids: string[]) => ids.map((id) => reg.equipment.get(id)?.name ?? id).join(', ');
 
 export const builtinRewardKinds: RewardKindDef[] = [
   {
@@ -66,24 +80,41 @@ export const builtinRewardKinds: RewardKindDef[] = [
   },
   {
     id: 'equipment',
-    label: (o, reg) => `Equip: ${reg.equipment.get(o.defId)?.name ?? o.defId}`,
-    describe: (o, reg, worn) => {
+    label: (o, reg) => `Equip: ${reg.equipment.get(o.defId)?.name ?? o.defId}${o.drop?.length ? ` (replacing ${names(reg, o.drop)})` : ''}`,
+    describe: (o, reg, worn, rules) => {
       const d = reg.equipment.get(o.defId);
       if (!d) return [];
       const out = [equipmentLine(reg, d)];
-      // Exactly what equipOrReplace will remove, so the player sees the cost of taking it.
-      const replaced = worn.filter((e) => reg.equipment.get(e.defId)?.slots.some((sl) => d.slots.includes(sl)));
-      if (replaced.length) {
-        out.push(
-          'Replaces (discarded for good): ' +
-            replaced.map((e) => `${reg.equipment.get(e.defId)?.name}${e.destroyed ? ' (destroyed)' : ''}`).join(', '),
-        );
+      // Exactly what will be discarded, so the player sees the cost of taking it.
+      const plans = o.drop !== undefined ? [o.drop as string[]] : equipPlans(reg, rules, worn, d);
+      if (plans.length > 1) out.push('You choose what it replaces.');
+      else if (plans[0]?.length) {
+        const gone = plans[0].map((id) => {
+          const e = worn.find((w) => w.defId === id && w.destroyed) ?? worn.find((w) => w.defId === id);
+          return `${reg.equipment.get(id)?.name ?? id}${e?.destroyed ? ' (destroyed)' : ''}`;
+        });
+        out.push(`Replaces (discarded for good): ${gone.join(', ')}`);
       } else out.push('Fills an empty slot.');
       return out;
     },
-    candidates: (entry, reg) =>
-      [...reg.equipment.values()].filter((d) => passes(entry, d)).map((d) => ({ kind: 'equipment', defId: d.id })),
-    apply: (l, o, reg) => equipOrReplace(l, o.defId, reg),
+    candidates: (entry, reg, rules, l) => {
+      const out: RewardOption[] = [];
+      for (const d of reg.equipment.values()) {
+        if (!passes(entry, d)) continue;
+        const plans = equipPlans(reg, rules, l.equipment, d);
+        if (plans.length === 1) out.push({ kind: 'equipment', defId: d.id, drop: plans[0] }); // nothing to decide
+        else if (plans.length > 1) out.push({ kind: 'equipment', defId: d.id }); // the player picks what goes
+      }
+      return out;
+    },
+    // Only when there is a real choice: one option per thing that could be discarded.
+    expand: (o, reg, l, rules) => {
+      const d = reg.equipment.get(o.defId);
+      if (!d || o.drop !== undefined) return [];
+      const plans = equipPlans(reg, rules, l.equipment, d);
+      return plans.length > 1 ? plans.map((drop) => ({ kind: 'equipment', defId: d.id, drop })) : [];
+    },
+    apply: (l, o, reg) => equipOrReplace(l, o.defId, reg, undefined, o.drop),
   },
   {
     // Fixed amount, or a percentage of max HP, or of the HP lost. Never offers more than you are missing.
@@ -198,7 +229,7 @@ export function generateStage(c: Ctx, stage: RewardStageDef, chosen: RewardOptio
 
 /** The follow-up screen for an option (e.g. which card to retune), or [] if it has none. */
 export function expandReward(c: Ctx, opt: RewardOption, chosen: RewardOption[]): RewardOption[] {
-  return c.reg.rewardKinds.get(opt.kind)?.expand?.(opt, c.reg, loadoutNow(c, chosen)) ?? [];
+  return c.reg.rewardKinds.get(opt.kind)?.expand?.(opt, c.reg, loadoutNow(c, chosen), c.state.rules) ?? [];
 }
 
 export function rewardLabel(reg: Registry, opt: RewardOption): string {
@@ -206,8 +237,8 @@ export function rewardLabel(reg: Registry, opt: RewardOption): string {
 }
 
 /** Extra lines describing a reward option (card text, gear stats and what it replaces). Empty if the kind has none. */
-export function rewardDetail(reg: Registry, opt: RewardOption, equipment: EquipmentLoadout[] = []): string[] {
-  return reg.rewardKinds.get(opt.kind)?.describe?.(opt, reg, equipment) ?? [];
+export function rewardDetail(reg: Registry, opt: RewardOption, equipment: EquipmentLoadout[] = [], rules: Rules = defaultRules): string[] {
+  return reg.rewardKinds.get(opt.kind)?.describe?.(opt, reg, equipment, rules) ?? [];
 }
 
 /** Fold a finished battle back into the run's loadout (HP, equipment wear, then every chosen reward in order). */

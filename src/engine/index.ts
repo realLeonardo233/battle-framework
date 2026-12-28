@@ -20,6 +20,7 @@ import type {
   ContentPack,
   Loadout,
   Registry,
+  Rules,
   StepResult,
 } from './types';
 
@@ -38,7 +39,7 @@ export interface Engine {
   validateLoadout(loadout: Loadout, rules?: Partial<BattleState['rules']>): void;
   rewardLabel(option: { kind: string; [k: string]: unknown }): string;
   /** Detail lines for a reward option: card text, gear stats, and what a new item would replace. */
-  rewardDetail(option: { kind: string; [k: string]: unknown }, equipment?: Loadout['equipment']): string[];
+  rewardDetail(option: { kind: string; [k: string]: unknown }, equipment?: Loadout['equipment'], rules?: Rules): string[];
 }
 
 export function createEngine(...packs: ContentPack[]): Engine {
@@ -53,7 +54,7 @@ export function createEngine(...packs: ContentPack[]): Engine {
     applyOutcome: (l, o) => applyOutcome(reg, l, o),
     validateLoadout: (l, rules) => validateLoadout(reg, l, { ...defaultRulesRef(), ...rules }),
     rewardLabel: (o) => rewardLabel(reg, o),
-    rewardDetail: (o, eq) => rewardDetail(reg, o, eq),
+    rewardDetail: (o, eq, rules) => rewardDetail(reg, o, eq, rules),
   };
 }
 
@@ -68,6 +69,7 @@ export { createRegistry, corePack } from './registry';
 export { actionKey } from './battle';
 export { describeCard, describeEffect, describeEffects, describeEquipment, equipmentLine, describeIntent, cardLine, formatEvent } from './describe';
 export { equipOrReplace } from './rewards';
+export { equipPlans, fitProblems, slotLabel } from './slots';
 export { makeRng } from './rng';
 
 // Building blocks for custom effect handlers, conditions and reward kinds.

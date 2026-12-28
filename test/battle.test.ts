@@ -22,7 +22,7 @@ describe('starting a battle', () => {
 
   it('rejects an invalid loadout with a clear message', () => {
     expect(() => startBattle(engine, { deck: ['nope'] })).toThrow(/unknown card 'nope'/);
-    expect(() => startBattle(engine, { equipment: ['hammer', 'shield'] })).toThrow(/slot 'offhand' used by both/);
+    expect(() => startBattle(engine, { equipment: ['hammer', 'shield'] })).toThrow(/slot 'weapon' needs 3 but there are only 2/);
     expect(() => startBattle(engine, { enemies: ['nobody'] })).toThrow(/Unknown enemy/);
   });
 

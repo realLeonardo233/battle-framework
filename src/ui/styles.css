@@ -220,3 +220,40 @@ input[type='text'], input:not([type]) { background: var(--panel2); border: 1px s
 .term:hover, .term:focus-visible { color: #fff; text-decoration-color: var(--accent); outline: none; }
 .tip { position: fixed; z-index: 200; background: #0b0d12; border: 1px solid var(--accent); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; line-height: 1.35; box-shadow: 0 6px 20px rgba(0, 0, 0, .55); pointer-events: none; }
 .tip b { display: block; margin-bottom: 2px; color: var(--accent); }
+
+/* ---------------------------------------------------------------- dev mode */
+.devtoggle { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--yellow); cursor: pointer; }
+.dev { border: 1px dashed var(--yellow); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.dev-num { display: inline-flex; gap: 6px; align-items: center; }
+.dev input[type='number'] { width: 70px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 4px 6px; }
+.dev-list { display: flex; flex-direction: column; gap: 4px; }
+.dev-list.wrap { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.dev-row { display: flex; gap: 10px; align-items: center; }
+.dev-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 14px; max-height: 360px; overflow-y: auto; }
+.dev-card { display: flex; gap: 8px; align-items: center; padding: 2px 4px; border-radius: 6px; }
+.dev-card.has { background: rgba(139, 124, 246, .12); }
+.dev-card-name { flex: 1; }
+.dev-n { min-width: 22px; text-align: center; }
+.dev .btn { padding: 2px 9px; }
+.dev .pitch { width: 18px; height: 18px; font-size: 11px; }
+
+/* ---------------------------------------------------------------- inventory paper doll */
+.doll { display: grid; grid-template-columns: 1fr 320px 1fr; gap: 16px; align-items: center; justify-items: center; background: radial-gradient(ellipse at center, #232a3b 0%, transparent 70%); border-radius: 12px; padding: 14px 8px; }
+.doll-side { width: 100%; max-width: 230px; display: flex; flex-direction: column; gap: 8px; }
+.doll-center { position: relative; width: 100%; height: 470px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.doll-figure { position: absolute; left: 50%; top: 30px; height: calc(100% - 30px); width: 100%; transform: translateX(-50%); color: #3a4461; z-index: 0; }
+.doll-center > :not(.doll-figure) { position: relative; z-index: 1; }
+.doll-name { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; }
+.doll-slots { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0 4px; }
+.doll-slots + .doll-slots { flex: none; }
+.doll .equip-text { display: none; } /* full text is in the tooltip; keeps tiles level with the body */
+.doll-slots .equip { width: 150px; font-size: 12px; }
+.doll .equip { background: rgba(29, 33, 43, .9); }
+.doll .equip.empty { background: rgba(20, 22, 28, .6); }
+.equip.linked { border-style: dashed; color: var(--muted); text-align: center; }
+@media (max-width: 760px) { .doll { grid-template-columns: 1fr; } .doll-side { max-width: none; } }
+
+/* card name colour follows the pitch value */
+.name-pitch-1 { color: #ff7b78; }
+.name-pitch-2 { color: var(--yellow); }
+.name-pitch-3 { color: #6fb0ff; }

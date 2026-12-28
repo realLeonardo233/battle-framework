@@ -225,7 +225,7 @@ async function main(): Promise<void> {
     acts.forEach((a, i) => {
       console.log(`  ${String(i + 1).padStart(2)}) ${labelAction(engine, state, a)}`);
       if (a.type === 'pickReward' && state.pending?.kind === 'reward') {
-        for (const d of engine.rewardDetail(state.pending.options[a.index]!, state.player.equipment)) console.log(`        ${d}`);
+        for (const d of engine.rewardDetail(state.pending.options[a.index]!, state.player.equipment, state.rules)) console.log(`        ${d}`);
       }
     });
     const input = await ask();

@@ -142,7 +142,7 @@ describe('reward details (what the player sees before choosing)', () => {
       { defId: 'shield', defenseCounters: 0, destroyed: false },
       { defId: 'helm', defenseCounters: 0, destroyed: false },
     ]);
-    expect(replacing[0]).toContain('[weapon+offhand]');
+    expect(replacing[0]).toContain('[weapon x2]');
     expect(replacing[1]).toBe('Replaces (discarded for good): sword, shield'); // two-hander clears both slots, not the helm
   });
 

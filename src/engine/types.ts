@@ -128,8 +128,10 @@ void _eventListsMatch;
 // ---------------------------------------------------------------------------
 
 export interface Rules {
-  /** Equipment slot names. Equipment declares which slots it occupies. */
+  /** Equipment zones. A name may repeat: ['weapon', 'weapon'] is two weapon zones. Equipment declares which zones it fills. */
   slots: string[];
+  /** Most items of one `EquipmentDef.subtype` that may be worn at once. Unlisted subtypes are unlimited. */
+  subtypeLimits: Record<string, number>;
   arsenalSize: number;
   apPerTurn: number;
   /** When the deck runs out, shuffle the graveyard back in. */
@@ -144,7 +146,8 @@ export interface Rules {
 }
 
 export const defaultRules: Rules = {
-  slots: ['head', 'chest', 'arms', 'legs', 'weapon', 'offhand'],
+  slots: ['head', 'chest', 'arms', 'legs', 'weapon', 'weapon'],
+  subtypeLimits: { offhand: 1 },
   arsenalSize: 1,
   apPerTurn: 1,
   reshuffleGraveyard: true,
@@ -202,8 +205,10 @@ export interface EquipmentDef {
   id: string;
   name: string;
   rarity?: Rarity;
-  /** Slots occupied. Two-handers list ['weapon', 'offhand']. */
+  /** Zones filled, one entry per zone. A two-hander lists ['weapon', 'weapon']. */
   slots: string[];
+  /** Kind of item, capped by `rules.subtypeLimits` (e.g. 'offhand': one shield or buckler, never two). */
+  subtype?: string;
   /** Defense value when committed as a defender. */
   defense?: number;
   /**
@@ -331,7 +336,7 @@ export interface RewardKindDef {
   id: string;
   label(opt: RewardOption, reg: Registry): string;
   /** Optional detail lines for a UI (card text, what a piece of gear replaces...). `equipment` is what the player wears now. */
-  describe?(opt: RewardOption, reg: Registry, equipment: EquipmentLoadout[]): string[];
+  describe?(opt: RewardOption, reg: Registry, equipment: EquipmentLoadout[], rules: Rules): string[];
   /**
    * All options this entry could produce; the generator picks randomly among them.
    * `loadout` is the run as it would be right now (this battle's HP and deck, with earlier reward stages applied).
@@ -339,7 +344,7 @@ export interface RewardKindDef {
    */
   candidates(entry: RewardEntry, reg: Registry, rules: Rules, loadout: Loadout): RewardOption[];
   /** If set, picking this option opens a follow-up screen with these options (with Back). */
-  expand?(opt: RewardOption, reg: Registry, loadout: Loadout): RewardOption[];
+  expand?(opt: RewardOption, reg: Registry, loadout: Loadout, rules: Rules): RewardOption[];
   apply(loadout: Loadout, opt: RewardOption, reg: Registry): Loadout;
 }
 

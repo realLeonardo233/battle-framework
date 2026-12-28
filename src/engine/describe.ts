@@ -3,6 +3,7 @@
  * sync with what the card actually does. Set `text` on a def to override. */
 
 import { modifiedDealt } from './ops';
+import { slotLabel } from './slots';
 import {
   PLAYER,
   type BattleState,
@@ -79,7 +80,7 @@ export function equipmentLine(
   def: EquipmentDef,
   inst?: { defenseCounters: number; destroyed: boolean },
 ): string {
-  return `${def.name} [${def.slots.join('+')}] ${describeEquipment(reg, def, inst)}`.trim();
+  return `${def.name} [${slotLabel(def)}] ${describeEquipment(reg, def, inst)}`.trim();
 }
 
 /** What an enemy will do next, with the numbers the player will actually face. */

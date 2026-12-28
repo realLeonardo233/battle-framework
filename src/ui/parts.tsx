@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { describeCard, describeEffects, type CardDef, type EquipmentDef, type EquipmentInstance, type Registry } from '../engine';
+import { slotLabel, describeCard, describeEffects, type CardDef, type EquipmentDef, type EquipmentInstance, type Registry } from '../engine';
 import { equipmentDefense } from './model';
 import { RichText, Term } from './glossary';
 import { BoltIcon, ShieldIcon, StarIcon, SwordIcon } from './icons';
@@ -48,7 +48,7 @@ export function CardView({ reg, def, mode = null, enabled = false, selected = fa
       {tag && <div className="card-tag">{tag}</div>}
       <div className="card-head">
         <span className="cost" title="Resources to play">{def.cost}</span>
-        <span className="card-name">{def.name}</span>
+        <span className={`card-name name-pitch-${def.pitch}`}>{def.name}</span>
         <span className={`pitch pitch-${def.pitch}`} title={def.pitch ? `Pitch: gives ${def.pitch} resource` : 'Cannot be pitched'}>
           {def.pitch}
         </span>
@@ -104,7 +104,7 @@ export function EquipmentView({ reg, def, inst, mode = null, enabled = false, se
   return (
     <div className={classes} onClick={enabled ? onClick : undefined} role={enabled ? 'button' : undefined} tabIndex={enabled ? 0 : undefined}>
       <div className="equip-head">
-        <span className="equip-slot">{def.slots.join(' + ')}</span>
+        <span className="equip-slot">{slotLabel(def)}</span>
         <span className="equip-name">{def.name}</span>
       </div>
       {broken ? (

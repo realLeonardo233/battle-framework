@@ -25,10 +25,10 @@ export function RewardScreen({ engine, state, legal, dispatch }: Props) {
   const drilled = pend.back !== null;
   const retuneStep = drilled && pend.options.every((o) => o.kind === 'retune' && o.from !== undefined);
   const cardIds = retuneStep ? [...new Set(pend.options.map((o) => o.from as string))] : [];
-  const title = retuneStep ? (card ? `Retune ${reg.cards.get(card)?.name ?? card}` : 'Choose a card to retune') : drilled ? 'Choose' : pend.stages > 1 ? `Reward ${pend.stage + 1} of ${pend.stages}` : 'Choose a reward';
+  const title = retuneStep ? (card ? `Retune ${reg.cards.get(card)?.name ?? card}` : 'Choose a card to retune') : drilled ? 'Choose what to replace' : pend.stages > 1 ? `Reward ${pend.stage + 1} of ${pend.stages}` : 'Choose a reward';
 
   const tile = (opt: RewardOption, index: number) => {
-    const details = engine.rewardDetail(opt, state.player.equipment);
+    const details = engine.rewardDetail(opt, state.player.equipment, state.rules);
     let art: React.ReactNode = null;
     if (opt.kind === 'card') {
       const def = reg.cards.get(opt.defId);

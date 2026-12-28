@@ -257,9 +257,13 @@ export function Battle({ engine, setup, title, onLeave }: Props) {
               );
             })}
             {(() => {
-              const used = new Set(p.equipment.flatMap((q) => reg.equipment.get(q.defId)?.slots ?? []));
-              const empty = s.rules.slots.filter((x) => !used.has(x));
-              return empty.map((slot) => <div key={slot} className="equip empty">{slot}: empty</div>);
+              // Zones can repeat (two weapon zones): subtract what is worn, one zone per entry.
+              const free = [...s.rules.slots];
+              for (const slot of p.equipment.flatMap((q) => reg.equipment.get(q.defId)?.slots ?? [])) {
+                const i = free.indexOf(slot);
+                if (i >= 0) free.splice(i, 1);
+              }
+              return free.map((slot, i) => <div key={`${slot}${i}`} className="equip empty">{slot}: empty</div>);
             })()}
           </aside>
 

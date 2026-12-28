@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { encounters } from '../content';
 import type { Engine, Loadout } from '../engine';
-import { CardView, EquipmentView } from './parts';
+import { CardView } from './parts';
+import { Paperdoll } from './Paperdoll';
 import { HeartIcon } from './icons';
+import { DevPanel } from './DevPanel';
 
 interface Props {
   engine: Engine;
@@ -10,9 +12,25 @@ interface Props {
   onStart: (encounter: string, seed: number, reactions: boolean) => void;
   onRest: () => void;
   onReset: () => void;
+  onEdit: (l: Loadout) => void;
 }
 
-export function Menu({ engine, loadout, onStart, onRest, onReset }: Props) {
+export function Menu({ engine, loadout, onStart, onRest, onReset, onEdit }: Props) {
+  const [dev, setDev] = useState(() => {
+    try {
+      return localStorage.getItem('battle-framework.dev') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleDev = (on: boolean) => {
+    setDev(on);
+    try {
+      localStorage.setItem('battle-framework.dev', on ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
   const reg = engine.reg;
   const [encounter, setEncounter] = useState('goblin');
   const [seed, setSeed] = useState(() => String(Math.floor(Math.random() * 100000)));
@@ -31,6 +49,7 @@ export function Menu({ engine, loadout, onStart, onRest, onReset }: Props) {
       <header>
         <h1>Battle Framework</h1>
         <p className="muted">One battle at a time. Your deck, gear and HP carry from fight to fight.</p>
+        <label className="devtoggle"><input type="checkbox" checked={dev} onChange={(e) => toggleDev(e.target.checked)} /> Dev mode (edit HP, deck and gear)</label>
       </header>
 
       <section className="panel">
@@ -63,13 +82,8 @@ export function Menu({ engine, loadout, onStart, onRest, onReset }: Props) {
           {loadout.hp < loadout.maxHp && <button className="btn" onClick={onRest}>Rest (heal to full)</button>}
           <button className="btn ghost" onClick={() => window.confirm('Throw away your deck and gear and start over?') && onReset()}>Reset to starter</button>
         </div>
-        <h3>Equipment</h3>
-        <div className="equip-row">
-          {loadout.equipment.map((e, i) => {
-            const def = reg.equipment.get(e.defId);
-            return def ? <EquipmentView key={i} reg={reg} def={def} inst={{ id: String(i), defId: e.defId, defenseCounters: e.defenseCounters, destroyed: e.destroyed }} /> : null;
-          })}
-        </div>
+        {dev && <DevPanel engine={engine} loadout={loadout} onChange={onEdit} />}
+        <Paperdoll engine={engine} loadout={loadout} />
         <h3>Deck ({loadout.deck.length} cards)</h3>
         <div className="deck-grid">
           {groups.map(([id, n]) => {
