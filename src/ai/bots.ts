@@ -101,6 +101,9 @@ export const greedyBot: Bot = (engine, state, rng) => {
       return sets[0] as Action;
     }
 
+    case 'initiative':
+      return { type: 'chooseInitiative', initiative: 'player' };
+
     case 'reward':
       return acts.find((a) => a.type === 'pickReward') ?? { type: 'skipReward' };
 

@@ -106,7 +106,7 @@ export type GameEvent =
   | { type: 'statusChanged'; entity: EntityId; status: string; delta: number; stacks: number }
   | { type: 'intentSet'; enemy: EntityId; intent: string | null }
   | { type: 'enemyActs'; enemy: EntityId; intent: string }
-  /** An enemy's Posture changed. `value`/`max` are after the change (a `recover` refill follows a break and locks Posture). */
+  /** An enemy's Posture changed. `value`/`max` are after the change. */
   | { type: 'posture'; entity: EntityId; delta: number; value: number; max: number; reason: PostureReason; /** Damage the guard absorbed (reason 'hit'). */ guarded?: number }
   /** Posture hit 0: the enemy's next intent will not happen. */
   | { type: 'postureBroken'; entity: EntityId }
@@ -152,6 +152,12 @@ export interface Rules {
   reactionWindows: ReactionWindow[];
   /** Safety valve: battle is lost if it reaches this turn. */
   maxTurns: number;
+  /**
+   * When the player goes first, enemies' Posture is refilled at the start of the enemy's first turn
+   * (and a break is undone), so the opening attack can set up or leak damage but cannot cancel
+   * the enemy's first move. Has no effect when the enemy goes first.
+   */
+  firstTurnPostureReset: boolean;
 }
 
 export const defaultRules: Rules = {
@@ -164,6 +170,7 @@ export const defaultRules: Rules = {
   pitchOrder: 'pitched',
   reactionWindows: [],
   maxTurns: 40,
+  firstTurnPostureReset: true,
 };
 
 // ---------------------------------------------------------------------------
@@ -273,7 +280,7 @@ export interface IntentDef {
   fallback?: string;
 }
 
-export type PostureReason = 'hit' | 'regain' | 'drain' | 'refill' | 'recover';
+export type PostureReason = 'hit' | 'regain' | 'drain' | 'refill';
 
 /** What a guard decision sees: one hit about to land on the enemy. */
 export interface GuardCtx {
@@ -290,8 +297,7 @@ export interface GuardCtx {
 /**
  * Posture is an enemy's stand-in for a hand of cards: it pays for its best moves and for guarding.
  * Every hit drains at least `flinch`; guarding drains more but absorbs damage. At 0 the enemy is
- * broken and loses its next intent. Its Posture then refills but is LOCKED for the player's next
- * turn, and its following move is the weaker `recovery` intent.
+ * broken and loses its next intent; at the end of that turn Posture refills as usual.
  */
 export interface PostureDef {
   max: number;
@@ -307,11 +313,6 @@ export interface PostureDef {
   minHit?: number;
   /** Posture every damaging hit drains, guarding or not. Default 1. */
   flinch?: number;
-  /**
-   * The intent id the enemy uses on its first turn after a break (usually a weaker attack; it may
-   * also be a stronger one for a berserker). Default: whatever its pattern picks.
-   */
-  recovery?: string;
 }
 
 export type PatternDef =
@@ -540,7 +541,15 @@ export interface BattleSetup {
   enemies: EnemySpawn[];
   rewardTable?: string;
   rules?: Partial<Rules>;
+  /**
+   * Who takes the first turn. 'player' (default): you draw your hand and act first. 'enemy': you draw
+   * your hand, the battle opens with the enemy's turn, you defend, then draw back up to hand size.
+   * 'choose': nothing is drawn yet; the battle waits for a `chooseInitiative` action, then draws.
+   */
+  initiative?: Initiative | 'choose';
 }
+
+export type Initiative = 'player' | 'enemy';
 
 export interface BattleOutcome {
   result: 'victory' | 'defeat';
@@ -615,8 +624,6 @@ export interface PostureState {
   value: number;
   /** Refills to this at the end of every enemy turn. */
   max: number;
-  /** Recovering after a break: from the refill until the enemy's next turn begins, hits do not move Posture. */
-  locked: boolean;
   /** Posture hit 0 this round: the next intent is lost. */
   broken: boolean;
 }
@@ -642,6 +649,8 @@ export type Pending =
   | { kind: 'pay'; actor: Side; play: PlayRef; targetId?: EntityId; cost: number; pitched: boolean }
   | { kind: 'defend'; actor: Side }
   | { kind: 'arsenal'; actor: Side }
+  /** Before anything is drawn: go first or second. Only when the battle is set up with initiative 'choose'. */
+  | { kind: 'initiative'; actor: Side }
   | { kind: 'choose'; actor: Side; request: ChoiceRequest }
   | {
     kind: 'reward';
@@ -668,7 +677,7 @@ export type QueueItem =
   | { kind: 'finishPlay'; cardId: InstanceId };
 
 export type Phase =
-  | 'start'
+  | 'start' | 'opening'
   | 'playerTurnStart' | 'playerMain' | 'playerTurnEnd' | 'playerArsenal' | 'playerCleanup'
   | 'enemyTurnStart' | 'enemyAct' | 'enemyTurnEnd' | 'enemyCleanup'
   | 'victory' | 'done';
@@ -680,6 +689,10 @@ export interface BattleState {
   nextId: number;
   turn: number;
   phase: Phase;
+  /** Who took the first turn; null while the player has yet to choose. */
+  initiative: Initiative | null;
+  /** True during the enemy's opening turn when it goes first (the turn counter does not advance after it). */
+  opening: boolean;
   enemyIdx: number;
   rules: Rules;
   rewardTable: string;
@@ -711,6 +724,8 @@ export type Action =
   // pending: defend
   | { type: 'toggleDefender'; id: InstanceId }
   | { type: 'confirmDefense' }
+  // pending: initiative
+  | { type: 'chooseInitiative'; initiative: Initiative }
   // pending: arsenal
   | { type: 'setArsenal'; cardId: InstanceId }
   | { type: 'skipArsenal' }

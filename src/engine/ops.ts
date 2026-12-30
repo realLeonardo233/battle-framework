@@ -395,7 +395,7 @@ function postureHit(c: Ctx, e: EnemyState, o: DealDamageOpts, amount: number, re
   const p = e.posture;
   const def = c.reg.enemies.get(e.defId);
   const pd = def?.posture;
-  if (!p || !pd || p.locked || o.kind !== 'attack' || o.from !== PLAYER || amount <= 0 || p.value <= 0) return 0;
+  if (!p || !pd || o.kind !== 'attack' || o.from !== PLAYER || amount <= 0 || p.value <= 0) return 0;
   const effective = def.intents.find((i) => i.id === effectiveIntentId(def, e));
   const points = o.unguardable ? 0 : guardPoints(pd, { posture: p.value, hp: e.hp, keep: intentCost(effective), damage: remaining });
   const guarded = Math.min(remaining, points * pd.absorb);
@@ -408,8 +408,6 @@ export function changePosture(c: Ctx, e: EnemyState, delta: number, reason: Post
   const p = e.posture;
   const pd = c.reg.enemies.get(e.defId)?.posture;
   if (!p || !pd) return;
-  // Locked (recovering after a break): Posture cannot be moved by hits, drains or gains.
-  if (p.locked && (reason === 'hit' || reason === 'drain' || reason === 'regain')) return;
   const cap = p.max;
   const next = Math.max(0, Math.min(cap, p.value + delta));
   const change = next - p.value;

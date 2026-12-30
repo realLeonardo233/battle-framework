@@ -185,6 +185,7 @@ export interface StartOpts {
   seed?: number;
   rules?: Partial<Rules>;
   table?: string;
+  initiative?: 'player' | 'enemy' | 'choose';
 }
 
 export function mkLoadout(o: StartOpts = {}): Loadout {
@@ -206,6 +207,7 @@ export function startBattle(engine: Engine, o: StartOpts = {}): { state: BattleS
     enemies: o.enemies ?? ['dummy'],
     rules: o.rules,
     rewardTable: o.table,
+    initiative: o.initiative,
   });
 }
 
@@ -286,6 +288,7 @@ export function passUntil(engine: Engine, state: BattleState, stop: (s: BattleSt
     else if (kind === 'defend') a = { type: 'confirmDefense' };
     else if (kind === 'arsenal') a = { type: 'skipArsenal' };
     else if (kind === 'reward') a = { type: 'skipReward' };
+    else if (kind === 'initiative') a = { type: 'chooseInitiative', initiative: 'player' };
     else throw new Error(`passUntil cannot auto-answer '${kind}'`);
     const r = engine.apply(state, a);
     state = r.state;

@@ -12,7 +12,7 @@ import type { RewardStageDef, RewardTableDef } from '../engine';
  */
 const healOrRetune = (healPercent: number): RewardStageDef => ({
   fixed: true,
-  allowSkip: false,
+  allowSkip: true,
   entries: [
     { weight: 1, kind: 'heal', percentOfMax: healPercent },
     { weight: 1, kind: 'retune' },

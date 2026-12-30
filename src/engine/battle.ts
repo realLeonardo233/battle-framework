@@ -108,6 +108,8 @@ export function createBattle(reg: Registry, setup: BattleSetup): StepResult {
     nextId: 1,
     turn: 1,
     phase: 'start',
+    initiative: setup.initiative === 'choose' ? null : (setup.initiative ?? 'player'),
+    opening: false,
     enemyIdx: 0,
     rules,
     rewardTable,
@@ -163,7 +165,7 @@ export function createBattle(reg: Registry, setup: BattleSetup): StepResult {
       dead: false,
       intent: null,
       intentHistory: [],
-      posture: def.posture ? { value: def.posture.max, max: def.posture.max, locked: false, broken: false } : null,
+      posture: def.posture ? { value: def.posture.max, max: def.posture.max, broken: false } : null,
     });
   });
 
@@ -184,6 +186,7 @@ export function actionKey(a: Action): string {
     case 'toggleDefender': return `toggle:${a.id}`;
     case 'setArsenal': return `arsenal:${a.cardId}`;
     case 'choose': return `choose:${a.optionId}`;
+    case 'chooseInitiative': return `initiative:${a.initiative}`;
     case 'pickReward': return `reward:${a.index}`;
     default: return a.type;
   }
@@ -292,6 +295,9 @@ export function legalActions(reg: Registry, s: BattleState): Action[] {
       return out;
     }
 
+    case 'initiative':
+      return [{ type: 'chooseInitiative', initiative: 'player' }, { type: 'chooseInitiative', initiative: 'enemy' }];
+
     case 'arsenal':
       return [...s.player.hand.map((ci): Action => ({ type: 'setArsenal', cardId: ci.id })), { type: 'skipArsenal' }];
 
@@ -381,6 +387,10 @@ function perform(c: Ctx, a: Action): void {
       s.pending = null;
       moveCard(c, a.cardId, 'arsenal', 'arsenal');
       s.phase = 'playerCleanup';
+      return;
+    case 'chooseInitiative':
+      s.initiative = a.initiative;
+      s.pending = null;
       return;
     case 'skipArsenal':
       s.pending = null;
@@ -602,8 +612,23 @@ function advance(c: Ctx): void {
     case 'start': {
       emit(c, { type: 'battleStart' });
       for (const e of s.enemies) setIntent(c, e);
+      s.phase = 'opening';
+      return;
+    }
+
+    case 'opening': {
+      // With initiative 'choose' the hand is not drawn until the player has decided.
+      if (s.initiative === null) {
+        s.pending = { kind: 'initiative', actor: 'player' };
+        return;
+      }
       drawCards(c, p.handSize);
-      s.phase = 'playerTurnStart';
+      if (s.initiative === 'enemy') {
+        s.opening = true;
+        s.phase = 'enemyTurnStart';
+      } else {
+        s.phase = 'playerTurnStart';
+      }
       return;
     }
 
@@ -654,8 +679,10 @@ function advance(c: Ctx): void {
     case 'enemyTurnStart':
       s.enemyIdx = 0;
       emit(c, { type: 'turnStart', side: 'enemy', turn: s.turn });
-      // The recovery window is over: Posture works normally again.
-      for (const e of s.enemies) if (e.posture) e.posture.locked = false;
+      // The player's opening turn cannot cancel the enemy's first move: Posture is back to full.
+      if (s.initiative === 'player' && s.turn === 1 && s.rules.firstTurnPostureReset) {
+        for (const e of s.enemies) if (!e.dead) refillPosture(c, e);
+      }
       s.phase = 'enemyAct';
       return;
 
@@ -692,10 +719,17 @@ function advance(c: Ctx): void {
       decayStatusesAtEndOf(c, 'enemy');
       for (const e of s.enemies) {
         if (e.dead) continue;
-        if (refillPosture(c, e)) setRecoveryIntent(c, e);
-        else setIntent(c, e);
+        refillPosture(c, e);
+        setIntent(c, e);
       }
-      s.turn++;
+      if (s.opening) {
+        // The enemy opened: the player now draws back up to hand size and takes turn 1.
+        s.opening = false;
+        const missing = p.handSize - p.hand.length;
+        if (missing > 0) drawCards(c, missing);
+      } else {
+        s.turn++;
+      }
       if (s.turn > s.rules.maxTurns) {
         endBattle(c, 'defeat', 'timeout');
         return;
@@ -753,31 +787,14 @@ function pickIntent(c: Ctx, e: EnemyState): string {
   }
 }
 
-/**
- * End of the enemy's turn: Posture back to full. After a break it is also LOCKED for the player's
- * next turn (hits neither drain nor are guarded). Returns true when the enemy is recovering.
- */
-function refillPosture(c: Ctx, e: EnemyState): boolean {
+/** End of the enemy's turn: Posture back to full, and a break is over (it cost the enemy that turn's intent). */
+function refillPosture(c: Ctx, e: EnemyState): void {
   const p = e.posture;
-  if (!p) return false;
-  const recovering = p.broken;
+  if (!p) return;
   const delta = p.max - p.value;
   p.broken = false;
-  p.locked = recovering;
   p.value = p.max;
-  if (delta !== 0) emit(c, { type: 'posture', entity: e.id, delta, value: p.max, max: p.max, reason: recovering ? 'recover' : 'refill' });
-  return recovering;
-}
-
-/**
- * After a break the enemy's next move is its `recovery` intent (default: whatever the pattern
- * would pick). It is not added to the history, so the pattern carries on where it would have.
- */
-function setRecoveryIntent(c: Ctx, e: EnemyState): void {
-  const id = c.reg.enemies.get(e.defId)?.posture?.recovery;
-  if (!id) return setIntent(c, e);
-  e.intent = id;
-  emit(c, { type: 'intentSet', enemy: e.id, intent: id });
+  if (delta !== 0) emit(c, { type: 'posture', entity: e.id, delta, value: p.max, max: p.max, reason: 'refill' });
 }
 
 function setIntent(c: Ctx, e: EnemyState): void {

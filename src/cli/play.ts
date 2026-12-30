@@ -29,13 +29,15 @@ interface Args {
   auto: boolean;
   random: boolean;
   reactions: boolean;
+  first: boolean;
+  second: boolean;
   quiet: boolean;
   list: boolean;
   help: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { seed: Math.floor(Math.random() * 100000), encounter: 'goblin', auto: false, random: false, reactions: false, quiet: false, list: false, help: false };
+  const a: Args = { seed: Math.floor(Math.random() * 100000), encounter: 'goblin', auto: false, random: false, reactions: false, first: false, second: false, quiet: false, list: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--seed') a.seed = Number(argv[++i]);
@@ -43,6 +45,8 @@ function parseArgs(argv: string[]): Args {
     else if (k === '--auto') a.auto = true;
     else if (k === '--random') (a.auto = true), (a.random = true);
     else if (k === '--reactions') a.reactions = true;
+    else if (k === '--first') a.first = true;
+    else if (k === '--second') a.second = true;
     else if (k === '--quiet') a.quiet = true;
     else if (k === '--list') a.list = true;
     else if (k === '--help' || k === '-h') a.help = true;
@@ -51,10 +55,12 @@ function parseArgs(argv: string[]): Args {
   return a;
 }
 
-const HELP = `Usage: play [--encounter <name>] [--seed <n>] [--auto | --random] [--reactions] [--quiet] [--list]
+const HELP = `Usage: play [--encounter <name>] [--seed <n>] [--auto | --random] [--reactions] [--first | --second] [--quiet] [--list]
   --encounter  ${Object.keys(encounters).join(' | ')}
   --auto       let the greedy bot play (--random: random bot)
   --reactions  enable the 'defend' reaction window and add Parry cards to your deck
+  --first      go first without being asked (default for --auto)
+  --second     go second: the enemy opens, you defend with your starting hand (without --first/--second you are asked)
   --quiet      with --auto: print only the result`;
 
 // ---------------------------------------------------------------------------
@@ -90,7 +96,7 @@ function printBoard(engine: Engine, s: BattleState): void {
     if (e.dead) console.log(`  ${e.id} ${e.name}  (defeated)`);
     else if (e.posture) {
       const p = e.posture;
-      const tag = p.broken ? '  [BROKEN: skips its move]' : p.locked ? '  [recovering: Posture locked this turn]' : '';
+      const tag = p.broken ? '  [BROKEN: skips its move]' : '';
       const ladder = intentLadder(reg, e)
         .map((r) => `${r.current ? '>' : ' '} ${r.intent.name} (${r.cost > 0 ? `needs ${r.cost}` : 'free'})${r.affordable ? '' : ' x'}`)
         .join('\n        ');
@@ -150,6 +156,7 @@ function labelAction(engine: Engine, s: BattleState, a: Action): string {
       return p?.kind === 'reward' ? engine.rewardLabel(p.options[a.index]!) : `reward ${a.index}`;
     }
     case 'skipReward': return 'Skip the reward';
+    case 'chooseInitiative': return a.initiative === 'player' ? 'Go first (attack right away)' : 'Go second (defend and observe)';
   }
 }
 
@@ -159,6 +166,7 @@ function promptHeader(s: BattleState): string {
     case 'main': return 'Your action:';
     case 'pay': return `Pay the cost (need ${p.cost}, have ${s.player.resources}). Pitch a card:`;
     case 'defend': return 'Choose defenders (toggle), then confirm:';
+    case 'initiative': return 'Who goes first?';
     case 'arsenal': return 'End of turn: put a card in your arsenal?';
     case 'choose': return `${p.request.prompt}:`;
     case 'reward': return p.back ? 'Choose which card to retune:' : p.stages > 1 ? `Victory! Reward ${p.stage + 1} of ${p.stages}:` : 'Victory! Choose a reward:';
@@ -203,6 +211,7 @@ async function main(): Promise<void> {
     loadout,
     enemies: enc.enemies,
     rewardTable: enc.rewardTable,
+    initiative: args.second ? 'enemy' : args.first || args.auto ? 'player' : 'choose',
     rules: args.reactions ? { reactionWindows: ['defend'] } : undefined,
   });
   console.log(`${enc.name}  (seed ${args.seed})`);

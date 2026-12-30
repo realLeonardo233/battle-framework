@@ -21,8 +21,6 @@ const pack: ContentPack = {
     mk('numb', { max: 4, absorb: 3, guard: 'never', flinch: 0 }),
     mk('fnguard', { max: 6, absorb: 1, guard: (g) => (g.damage > 2 ? 2 : 0) }),
     mk('tiny', { max: 2, absorb: 3, guard: 'never' }),
-    mk('guardy', { max: 2, absorb: 3, guard: 'greedy' }),
-    mk('recoverer', { max: 2, absorb: 3, guard: 'never', recovery: 'weak' }, { pattern: { type: 'cycle', order: ['big', 'mid'] } }),
     mk('healer', { max: 4, absorb: 3, guard: 'never' }, {
       intents: [{ id: 'mend', name: 'Mend', actions: [fx.gainPosture(2)] }, idle],
       pattern: { type: 'cycle', order: ['mend'] },
@@ -38,7 +36,7 @@ const engine = testEngine(pack);
 const E = 'e1';
 
 const fresh = (enemy: string, hand: string[], o: { hp?: number; ap?: number } = {}): BattleState => {
-  let { state } = startBattle(engine, { enemies: [enemy], rules: { apPerTurn: 9 } });
+  let { state } = startBattle(engine, { enemies: [enemy], rules: { apPerTurn: 9, firstTurnPostureReset: false } });
   state = rig(state, { hand, ap: o.ap ?? 9, resources: 9 });
   if (o.hp !== undefined) state.enemies[0]!.hp = o.hp;
   return state;
@@ -128,7 +126,7 @@ describe('flinch and guarding', () => {
   });
 
   it('every enemy hit by an area attack flinches on its own', () => {
-    let { state } = startBattle(engine, { enemies: ['never', 'greedy'], rules: { apPerTurn: 9 } });
+    let { state } = startBattle(engine, { enemies: ['never', 'greedy'], rules: { apPerTurn: 9, firstTurnPostureReset: false } });
     state = rig(state, { hand: ['aoe'], ap: 9 });
     const r = play(engine, state, 'aoe');
     expect(r.state.enemies.map((e) => e.posture!.value)).toEqual([2, 3]); // never: -1; greedy: 4 dmg = 2 points
@@ -215,57 +213,33 @@ describe('breaking', () => {
     expect(endTurn(engine, s).state.enemies[0]!.block).toBe(0);
   });
 
-  it('after a break Posture refills to max but is locked for the player turn', () => {
+  it('after a break Posture simply refills to max', () => {
     const { s } = breakIt('tiny', ['hit3', 'hit3']);
     const r = endTurn(engine, s);
-    expect(posture(r.state)).toMatchObject({ value: 2, max: 2, locked: true, broken: false });
-    expect(eventsOf(r.events, 'posture').at(-1)).toMatchObject({ reason: 'recover', value: 2 });
+    expect(posture(r.state)).toMatchObject({ value: 2, max: 2, broken: false });
+    expect(eventsOf(r.events, 'posture').at(-1)).toMatchObject({ reason: 'refill', value: 2 });
   });
 
-  it('while locked, hits neither drain nor get guarded, and drainPosture does nothing', () => {
-    let { s } = breakIt('guardy', ['hit3', 'hit3']);
-    s = endTurn(engine, s).state;
-    s = rig(s, { hand: ['hit5', 'jolt'], ap: 9, resources: 9 });
-    const r = hitWith(s, 'hit5');
-    expect(eventsOf(r.events, 'damage')[0]).toMatchObject({ guarded: 0, hpLost: 5 });
-    expect(eventsOf(r.events, 'posture')).toHaveLength(0);
-    const j = play(engine, r.state, 'jolt', { target: E });
-    expect(posture(j.state)).toMatchObject({ value: 2, broken: false });
-  });
-
-  it('the lock lifts when the enemy turn begins, and the next refill is normal', () => {
-    let { s } = breakIt('tiny', ['hit3', 'hit3']);
-    s = endTurn(engine, s).state;
-    expect(posture(s).locked).toBe(true);
-    const r = endTurn(engine, s);
-    expect(posture(r.state)).toMatchObject({ locked: false, value: 2 });
-    expect(eventsOf(r.events, 'intentSkipped')).toHaveLength(0);
-  });
-
-  it("the first move after a break is the enemy's recovery intent, and the pattern carries on", () => {
-    let { s } = breakIt('recoverer', ['hit3', 'hit3']);
+  it('the next intent comes from the pattern as usual, with no recovery move', () => {
+    const { s } = breakIt('tiny', ['hit3', 'hit3']);
     const hist = s.enemies[0]!.intentHistory.length;
-    s = endTurn(engine, s).state;
-    expect(s.enemies[0]!.intent).toBe('weak');
-    expect(s.enemies[0]!.intentHistory.length).toBe(hist); // the recovery move is not part of the cycle
     const r = endTurn(engine, s);
-    expect(eventsOf(r.events, 'enemyActs')[0]).toMatchObject({ intent: 'weak' });
-    expect(r.state.enemies[0]!.intent).toBe('mid'); // the broken 'big' was lost, the cycle moved on
+    expect(r.state.enemies[0]!.intentHistory.length).toBe(hist + 1);
   });
 
-  it('breaking it again is possible once the lock is over', () => {
+  it('it can be broken again on the very next turn, if the player can pay for it', () => {
     let { s } = breakIt('tiny', ['hit3', 'hit3']);
     s = endTurn(engine, s).state;
-    s = endTurn(engine, s).state; // recovery turn passes
-    s = rig(s, { hand: ['hit3', 'hit3'], ap: 9 });
+    s = rig(s, { hand: ['hit3', 'hit3'], ap: 9, resources: 9 });
     s = hitWith(hitWith(s, 'hit3').state, 'hit3').state;
     expect(posture(s)).toMatchObject({ value: 0, broken: true });
+    expect(eventsOf(endTurn(engine, s).events, 'intentSkipped')).toHaveLength(1);
   });
 
   it('a break that is not completed leaves nothing behind', () => {
     const s = fresh('thrifty', ['hit3']);
     const r = endTurn(engine, hitWith(s, 'hit3').state);
-    expect(posture(r.state)).toMatchObject({ broken: false, locked: false });
+    expect(posture(r.state)).toMatchObject({ broken: false });
   });
 });
 

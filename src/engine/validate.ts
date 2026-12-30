@@ -176,7 +176,6 @@ export function validateRegistry(reg: Registry): string[] {
       if (!int(pd.max) || pd.max < 1) problems.push(`${w}: posture.max must be an integer >= 1`);
       if (!(pd.absorb > 0)) problems.push(`${w}: posture.absorb must be > 0`);
       if (pd.flinch !== undefined && !(pd.flinch >= 0)) problems.push(`${w}: posture.flinch must be >= 0`);
-      if (pd.recovery !== undefined && !ids.has(pd.recovery)) problems.push(`${w}: posture.recovery references unknown intent '${pd.recovery}'`);
       if (!(typeof pd.guard === 'function' || pd.guard === 'never' || pd.guard === 'greedy' || pd.guard === 'thrifty')) problems.push(`${w}: posture.guard must be 'never', 'greedy', 'thrifty' or a function`);
     }
     for (const it of d.intents) {

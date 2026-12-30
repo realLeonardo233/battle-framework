@@ -264,11 +264,9 @@ input[type='text'], input:not([type]) { background: var(--panel2); border: 1px s
 .posture-segs { display: inline-flex; gap: 2px; }
 .posture .seg { width: 12px; height: 8px; border-radius: 2px; background: var(--panel2); border: 1px solid #0006; }
 .posture .seg.on { background: #e0b24a; }
-.posture.is-locked .seg.on { background: #8aa0b8; }
 .posture.is-broken .seg { background: var(--panel2); }
 .tag { padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; }
 .tag.broken { background: var(--bad); color: #fff; }
-.tag.recovering { background: #e0b24a33; color: #f0d080; }
 .ladder { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
 .ladder.is-skipped { opacity: .55; }
 .rung { display: flex; gap: 8px; align-items: flex-start; background: var(--panel2); border-radius: 8px; padding: 4px 8px; font-size: 12px; opacity: .6; border-left: 3px solid transparent; }
@@ -281,3 +279,15 @@ input[type='text'], input:not([type]) { background: var(--panel2); border: 1px s
 .rung.is-block .rung-icon { color: var(--blue); }
 .rung-text { flex: 1; }
 .rung-cost { color: #e0b24a; white-space: nowrap; font-size: 11px; }
+
+/* ---- Initiative choice ---- */
+.initiative { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.init { text-align: left; background: var(--panel2); border: 1px solid #0006; border-radius: 10px; padding: 8px 12px; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.init.sel { border-color: #e0b24a; box-shadow: 0 0 0 1px #e0b24a inset; }
+.init .muted { font-size: 12px; }
+
+.overlay.light { background: rgba(8, 9, 13, .3); align-items: end; padding-bottom: 70px; }
+.initiative-modal { max-width: min(760px, 94vw); padding: 12px 18px; gap: 8px; }
+.initiative-modal h2 { margin: 0; font-size: 16px; }
+.initiative-modal .row { margin-top: 0; }
+

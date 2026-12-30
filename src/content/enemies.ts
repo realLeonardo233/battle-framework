@@ -7,8 +7,8 @@ import { fx, type ContentPack, type EnemyDef, type IntentPicker } from '../engin
  *    (debuffs) aim at the player by default; buffs and block aim at the enemy.
  *  - POSTURE (optional): `posture` gives the enemy a stand-in for a hand of cards. Every hit
  *    drains it, guarding spends it to absorb damage, and at 0 the enemy is broken and loses its
- *    next intent; its Posture is then locked for your next turn and its following move is
- *    `posture.recovery` (a weaker attack; a berserker could name a stronger one). An intent with `cost` needs that much Posture and drops to its `fallback` rung
+ *    next intent (its Posture refills at the end of that turn, so it can be broken every turn if
+ *    the player can pay for it). An intent with `cost` needs that much Posture and drops to its `fallback` rung
  *    when the enemy cannot pay, so a chain of fallbacks is the enemy's "ladder". Guard styles:
  *    'never' | 'greedy' | 'thrifty' | a function (see PostureDef).
  *  - `pattern` picks the next intent at the end of each enemy turn, so the player
@@ -24,11 +24,10 @@ export const enemies: EnemyDef[] = [
     // The tutorial enemy: its hits can be absorbed by armor plus one or two cards, and with only
     // 3 Posture a few quick hits will break it, which teaches that mechanic in the first fight.
     id: 'goblin_scout', name: 'Goblin Scout', maxHp: 24,
-    posture: { max: 3, absorb: 2, guard: 'thrifty', recovery: 'flail' },
+    posture: { max: 3, absorb: 2, guard: 'thrifty' },
     intents: [
       { id: 'stab', name: 'Stab', cost: 1, fallback: 'jeer', actions: [fx.attack(5)] },
       { id: 'jeer', name: 'Jeer', actions: [fx.status('weak', 1), fx.block(3)] },
-      { id: 'flail', name: 'Flail', actions: [fx.attack(2)] },
       { id: 'smash', name: 'Smash', cost: 2, fallback: 'stab', actions: [fx.attack(8)] },
     ],
     pattern: { type: 'weighted', weights: { stab: 5, jeer: 2, smash: 2 }, maxRepeat: 2 },
@@ -36,7 +35,7 @@ export const enemies: EnemyDef[] = [
   {
     // Guards only against big hits, so chip damage flinches it but does not drain it fast.
     id: 'goblin_raider', name: 'Goblin Raider', maxHp: 22,
-    posture: { max: 3, absorb: 3, guard: 'greedy', minHit: 6, recovery: 'scramble' },
+    posture: { max: 3, absorb: 3, guard: 'greedy', minHit: 6 },
     intents: [
       { id: 'stab', name: 'Stab', cost: 1, fallback: 'scramble', actions: [fx.attack(8)] },
       { id: 'scramble', name: 'Scramble', actions: [fx.attack(3)] },
@@ -48,7 +47,7 @@ export const enemies: EnemyDef[] = [
   {
     // Panics: spends Posture freely, but each point only absorbs 1 damage.
     id: 'bone_archer', name: 'Bone Archer', maxHp: 18,
-    posture: { max: 3, absorb: 1, guard: 'greedy', recovery: 'plink' },
+    posture: { max: 3, absorb: 1, guard: 'greedy' },
     intents: [
       { id: 'volley', name: 'Volley', cost: 2, fallback: 'plink', actions: [fx.attack(4, { hits: 2 })] },
       { id: 'dart', name: 'Poison Dart', cost: 1, fallback: 'plink', actions: [fx.attack(5), fx.status('poison', 2)] },
@@ -60,7 +59,7 @@ export const enemies: EnemyDef[] = [
     // Never guards, so it takes everything, but it has a deep Posture pool: only a long chain of
     // hits (many small ones are as good as big ones) will rattle it.
     id: 'cave_brute', name: 'Cave Brute', maxHp: 40,
-    posture: { max: 6, absorb: 3, guard: 'never', recovery: 'shove' },
+    posture: { max: 6, absorb: 3, guard: 'never' },
     intents: [
       { id: 'roar', name: 'Roar', actions: [fx.status('might', 2)] },
       { id: 'club', name: 'Crushing Club', cost: 3, fallback: 'shove', actions: [fx.attack(14, { maxCardDefenders: 1 })] },
@@ -72,7 +71,7 @@ export const enemies: EnemyDef[] = [
   {
     // Efficient guard that always keeps what its next big move needs. Bulwark lets it recover Posture.
     id: 'warden', name: 'The Warden', maxHp: 48,
-    posture: { max: 6, absorb: 1, guard: 'thrifty', recovery: 'jab' },
+    posture: { max: 6, absorb: 1, guard: 'thrifty' },
     intents: [
       { id: 'slam', name: 'Slam', cost: 4, fallback: 'flurry', actions: [fx.attack(13)] },
       { id: 'flurry', name: 'Flurry', cost: 2, fallback: 'jab', actions: [fx.attack(4, { hits: 3 })] },

@@ -2,13 +2,13 @@ import { describeIntentDef, intentLadder, type BattleState, type EnemyState, typ
 import { RichText } from './glossary';
 import { SwordIcon, ShieldIcon, StarIcon } from './icons';
 
-/** Segmented Posture bar, with BROKEN / locked tags. */
+/** Segmented Posture bar, with a BROKEN tag. */
 export function PostureBar({ reg, e }: { reg: Registry; e: EnemyState }) {
   const p = e.posture;
   if (!p) return null;
   const cap = p.max;
   return (
-    <div className={`posture ${p.locked ? 'is-locked' : ''} ${p.broken ? 'is-broken' : ''}`} title="Posture: guards against hits. Empty it to break the enemy's next move.">
+    <div className={`posture ${p.broken ? 'is-broken' : ''}`} title="Posture: guards against hits. Empty it to break the enemy's next move.">
       <span className="posture-label"><RichText reg={reg} text="Posture" /></span>
       <span className="posture-segs">
         {Array.from({ length: cap }, (_, i) => (
@@ -17,7 +17,6 @@ export function PostureBar({ reg, e }: { reg: Registry; e: EnemyState }) {
       </span>
       <span className="posture-num">{p.value}/{cap}</span>
       {p.broken && <span className="tag broken">BROKEN: skips its next move</span>}
-      {!p.broken && p.locked && <span className="tag recovering">Recovering: Posture locked this turn</span>}
     </div>
   );
 }

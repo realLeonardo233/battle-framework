@@ -16,6 +16,7 @@ import type {
   ApplyOptions,
   BattleOutcome,
   BattleSetup,
+  Initiative,
   BattleState,
   ContentPack,
   Loadout,

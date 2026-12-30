@@ -65,7 +65,7 @@ export function App() {
       encounter,
       base: from,
       title: `${enc.name} · seed ${seed}`,
-      setup: { seed, loadout: lo, enemies: enc.enemies, rewardTable: enc.rewardTable, rules: reactions ? { reactionWindows: ['defend'] } : undefined },
+      setup: { seed, loadout: lo, enemies: enc.enemies, rewardTable: enc.rewardTable, initiative: 'choose', rules: reactions ? { reactionWindows: ['defend'] } : undefined },
     });
   };
 

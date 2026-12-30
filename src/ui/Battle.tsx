@@ -4,6 +4,7 @@ import { SkullIcon, SwordIcon, ShieldIcon, StarIcon } from './icons';
 import { activationsFor, canPitch, canSetArsenal, canToggleDefender, has, playsFor, previewDefense, sortedForPile } from './model';
 import { CardView, EquipmentView, HpBar, StatusChips, type CardMode } from './parts';
 import { RichText } from './glossary';
+import { InitiativePick } from './InitiativePick';
 import { Ladder, PostureBar } from './posture';
 import { RewardScreen } from './Rewards';
 import { useBattle } from './useBattle';
@@ -46,7 +47,7 @@ export function Battle({ engine, setup, title, onLeave }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || s.pending?.kind === 'initiative') return;
       if (busy) {
         if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') skip();
       } else if (e.key === 'Escape') {
@@ -119,6 +120,7 @@ export function Battle({ engine, setup, title, onLeave }: Props) {
 
   return (
     <div className="battle">
+      {s.pending?.kind === 'initiative' && !busy && <InitiativePick onPick={(initiative) => act({ type: 'chooseInitiative', initiative })} onBack={() => onLeave(null, 'menu')} />}
       <header className="topbar">
         <button className="btn ghost" onClick={() => onLeave(null, 'menu')}>← Menu</button>
         <h1>{title}</h1>
@@ -272,7 +274,7 @@ export function Battle({ engine, setup, title, onLeave }: Props) {
 
           <div className="hand-area">
             <div className="hand" aria-label="Hand">
-              {p.hand.length === 0 && <span className="muted empty-hand">Your hand is empty.</span>}
+              {p.hand.length === 0 && s.pending?.kind !== 'initiative' && <span className="muted empty-hand">Your hand is empty.</span>}
               {p.hand.map((ci) => handCard(ci, 'hand'))}
             </div>
           </div>
